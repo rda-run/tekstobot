@@ -20,7 +20,10 @@ import { useTheme } from "./preferencias";
 const ALL = "all"; // valor do Select para "todos os usuários"
 
 function when(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
 }
 
 export function App() {
