@@ -40,8 +40,7 @@ func (s *Server) Start(port string) error {
 }
 
 func (s *Server) routes() http.Handler {
-	// Tudo que altera estado exige POST/DELETE: o cookie de sessão é SameSite=Lax, então
-	// um link GET em outro site conseguiria, por exemplo, autorizar um número.
+	// Tudo que altera estado exige POST/DELETE: GET passa pela proteção contra outros sites.
 	api := http.NewServeMux()
 	api.Handle("GET /api/info", endpoint(s.info))
 	api.Handle("GET /api/status", endpoint(s.status))
@@ -54,7 +53,7 @@ func (s *Server) routes() http.Handler {
 	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
 	api.HandleFunc("GET /api/media/{id}/file", s.mediaFile)
 
-	var protected http.Handler = api
+	protected := http.NewCrossOriginProtection().Handler(api)
 	if s.Auth != nil {
 		protected = s.Auth.Require(protected)
 	}
