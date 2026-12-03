@@ -13,7 +13,9 @@ import (
 const (
 	introduction = "Olá! Eu sou o TekstoBot 🤖, um robô que transforma mensagens de áudio em texto aqui no WhatsApp.\n\n" +
 		"O seu acesso será autorizado por um administrador em breve."
-	accessGranted = "Seu acesso no TekstoBot foi autorizado! 🎉\nPor favor, reenvie o seu áudio ou mensagem para que eu possa processar."
+	accessGranted = "Seu acesso ao TekstoBot foi autorizado! 🎉\n\n" +
+		"Agora você pode me enviar áudios, e eu respondo com a transcrição.\n\n" +
+		"As transcrições são processadas por inteligência artificial e não são perfeitas: enganos podem ocorrer."
 )
 
 type Bot struct {
