@@ -22,14 +22,14 @@ func TestCloudflareTranscribe(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || string(body.Audio) != "audio-bytes" || body.Language != "en" {
 			t.Errorf("unexpected body: %+v (%v)", body, err)
 		}
-		w.Write([]byte(`{"success":true,"result":{"text":"hello"}}`))
+		w.Write([]byte(`{"success":true,"result":{"text":"hello","transcription_info":{"language":"en"}}}`))
 	}))
 	defer ts.Close()
 
 	client := NewCloudflareClient("acc-123", "token-abc", "en")
 	client.url = ts.URL
-	if got, err := client.Transcribe([]byte("audio-bytes")); err != nil || got != "hello" {
-		t.Errorf("got %q, %v", got, err)
+	if got, err := client.Transcribe([]byte("audio-bytes")); err != nil || got != (Result{"hello", "en"}) {
+		t.Errorf("got %+v, %v", got, err)
 	}
 
 	client.token = "wrong"

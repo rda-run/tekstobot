@@ -30,12 +30,15 @@ func TestWhisperFailsOverToNextServer(t *testing.T) {
 		if audio, _ := io.ReadAll(f); string(audio) != "audio-bytes" {
 			t.Errorf("unexpected audio: %q", audio)
 		}
-		w.Write([]byte(`{"text":"hello"}`))
+		if r.FormValue("response_format") != "verbose_json" {
+			t.Error("only verbose_json includes the language")
+		}
+		w.Write([]byte(`{"text":"hello","language":"en"}`))
 	})
 
 	got, err := NewWhisperClient([]string{broken, working}, time.Hour).Transcribe([]byte("audio-bytes"))
-	if err != nil || got != "hello" {
-		t.Errorf("got %q, %v", got, err)
+	if err != nil || got != (Result{"hello", "en"}) {
+		t.Errorf("got %+v, %v", got, err)
 	}
 }
 

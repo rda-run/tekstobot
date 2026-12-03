@@ -24,31 +24,34 @@ func NewCloudflareClient(accountID, apiToken, language string) *CloudflareClient
 	}
 }
 
-func (c *CloudflareClient) Transcribe(audio []byte) (string, error) {
+func (c *CloudflareClient) Transcribe(audio []byte) (Result, error) {
 	body, err := json.Marshal(struct {
 		Audio    []byte `json:"audio"` // vai em base64
 		Language string `json:"language,omitempty"`
 	}{audio, c.language})
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	req, err := http.NewRequest(http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
 
 	var out struct {
 		Success bool
-		Result  struct{ Text string }
-		Errors  json.RawMessage
+		Result  struct {
+			Text string
+			Info struct{ Language string } `json:"transcription_info"`
+		}
+		Errors json.RawMessage
 	}
 	if err := do(cloudflareHTTP, req, &out); err != nil {
-		return "", err
+		return Result{}, err
 	}
 	if !out.Success {
-		return "", fmt.Errorf("transcription failed: %s", out.Errors)
+		return Result{}, fmt.Errorf("transcription failed: %s", out.Errors)
 	}
-	return out.Result.Text, nil
+	return Result{out.Result.Text, out.Result.Info.Language}, nil
 }

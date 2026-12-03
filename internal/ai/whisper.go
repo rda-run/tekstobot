@@ -53,14 +53,14 @@ func (s *whisperServer) watchHealth(interval time.Duration) {
 }
 
 // Transcribe tenta os servidores no ar, um por vez, até um responder.
-func (c *WhisperClient) Transcribe(audio []byte) (string, error) {
+func (c *WhisperClient) Transcribe(audio []byte) (Result, error) {
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
 	w.WriteField("model", whisperModel)
-	w.WriteField("response_format", "json")
+	w.WriteField("response_format", "verbose_json") // o "json" não traz o idioma
 	file, err := w.CreateFormFile("file", "audio.ogg")
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	file.Write(audio)
 	w.Close()
@@ -70,23 +70,23 @@ func (c *WhisperClient) Transcribe(audio []byte) (string, error) {
 		if s.down.Load() {
 			continue
 		}
-		var text string
-		if text, err = s.transcribe(w.FormDataContentType(), form.Bytes()); err == nil {
-			return text, nil
+		var result Result
+		if result, err = s.transcribe(w.FormDataContentType(), form.Bytes()); err == nil {
+			return result, nil
 		}
 		log.Printf("Whisper server %s failed: %v", s.url, err)
 	}
-	return "", err
+	return Result{}, err
 }
 
-func (s *whisperServer) transcribe(contentType string, form []byte) (string, error) {
+func (s *whisperServer) transcribe(contentType string, form []byte) (Result, error) {
 	req, err := http.NewRequest(http.MethodPost, s.url+"/v1/audio/transcriptions", bytes.NewReader(form))
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	req.Header.Set("Content-Type", contentType)
 
-	var out struct{ Text string }
-	err = do(whisperHTTP, req, &out)
-	return out.Text, err
+	var result Result
+	err = do(whisperHTTP, req, &result)
+	return result, err
 }

@@ -9,7 +9,12 @@ import (
 )
 
 type Transcriber interface {
-	Transcribe(audio []byte) (string, error)
+	Transcribe(audio []byte) (Result, error)
+}
+
+type Result struct {
+	Text     string
+	Language string // identificado no áudio, como "pt"
 }
 
 // do envia a requisição e decodifica o JSON da resposta em out.

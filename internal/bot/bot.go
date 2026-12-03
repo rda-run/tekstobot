@@ -88,8 +88,8 @@ func (b *Bot) transcribe(msg *whatsapp.Message) {
 	if err != nil {
 		log.Printf("Failed to save audio: %v", err)
 	}
-	text, failure := b.transcriber.Transcribe(audio)
-	if err := b.repo.FinishMedia(id, text, failure); err != nil {
+	result, failure := b.transcriber.Transcribe(audio)
+	if err := b.repo.FinishMedia(id, result.Text, failure); err != nil {
 		log.Printf("Failed to save transcription: %v", err)
 	}
 
@@ -98,5 +98,5 @@ func (b *Bot) transcribe(msg *whatsapp.Message) {
 		msg.Reply("❌ Error: Failed to transcribe audio with Whisper.")
 		return
 	}
-	msg.Reply("📝 *Transcription:*\n\n" + text)
+	msg.Reply("📝 *Transcription:*\n\n" + result.Text)
 }
