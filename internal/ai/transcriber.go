@@ -27,10 +27,10 @@ func do(client *http.Client, req *http.Request, out any) error {
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("transcription failed: status %d: %s", resp.StatusCode, body)
+		return fmt.Errorf("a transcrição falhou: status %d: %s", resp.StatusCode, body)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("failed to decode transcription: %w", err)
+		return fmt.Errorf("o servidor de transcrição enviou uma resposta inválida: %w", err)
 	}
 	return nil
 }

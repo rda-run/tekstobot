@@ -65,7 +65,7 @@ func (c *WhisperClient) Transcribe(audio []byte) (Result, error) {
 	file.Write(audio)
 	w.Close()
 
-	err = errors.New("no whisper servers available")
+	err = errors.New("nenhum servidor Whisper está disponível")
 	for _, s := range c.servers {
 		if s.down.Load() {
 			continue

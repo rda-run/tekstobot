@@ -1,92 +1,93 @@
 # TekstoBot 🤖
 
-**TekstoBot** is a WhatsApp processing service that utilizes Artificial
-Intelligence to automatically transcribe speech to text (**STT**), with support
-for local Whisper servers and Cloudflare Workers AI.
+O **TekstoBot** é um serviço para WhatsApp que usa inteligência artificial para
+transcrever áudio em texto (**STT**, _speech to text_). O TekstoBot funciona com
+servidores Whisper locais e com o Cloudflare Workers AI.
 
-## 🚀 Features
+## 🚀 Funcionalidades
 
-- **Audio Transcription:** Receive voice messages and get the corresponding text
-  via local Whisper or Cloudflare Workers AI (`whisper-large-v3-turbo`).
-- **Administrative Dashboard:** Web interface to manage authorized numbers, view
-  history, and monitor connection status.
-- **Whitelist:** Only authorized numbers in the database can interact with the
-  bot.
-- **Asynchronous Processing:** Each audio is transcribed in its own goroutine, so
-  the bot remains responsive.
+- **Transcrição de áudio:** o bot recebe mensagens de voz e responde com o texto.
+  A transcrição usa o Whisper local ou o Cloudflare Workers AI
+  (`whisper-large-v3-turbo`).
+- **Painel administrativo:** a interface web gerencia os telefones autorizados,
+  mostra o histórico e indica o estado da conexão.
+- **Lista de autorizados:** o bot só transcreve áudios de telefones autorizados no
+  banco de dados.
+- **Processamento assíncrono:** cada áudio é transcrito em uma goroutine própria.
+  Por isso, o bot continua respondendo durante as transcrições.
 
-## 🛠️ Tech Stack
+## 🛠️ Tecnologias
 
-- **Language:** [Go (Golang)](https://go.dev/)
-- **Database:** [PostgreSQL](https://www.postgresql.org/)
-- **WhatsApp Integration:** [whatsmeow](https://github.com/tulir/whatsmeow)
-- **AI (STT):**
+- **Linguagem:** [Go (Golang)](https://go.dev/)
+- **Banco de dados:** [PostgreSQL](https://www.postgresql.org/)
+- **Integração com o WhatsApp:** [whatsmeow](https://github.com/tulir/whatsmeow)
+- **IA (STT):**
   [faster-whisper-server](https://github.com/fedirz/faster-whisper-server) (via
-  Podman/Docker) or [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/)
-- **Frontend:** React with [Kumo](https://kumo-ui.com/) components and
-  [Tailwind CSS](https://tailwindcss.com/), built with Vite (`web/`) and
-  embedded into the binary
+  Podman ou Docker) ou [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/)
+- **Frontend:** React com componentes [Kumo](https://kumo-ui.com/) e
+  [Tailwind CSS](https://tailwindcss.com/). O Vite gera o build (`web/`), e o
+  binário embute o resultado.
 
-## 📋 Prerequisites
+## 📋 Pré-requisitos
 
-1. **Go** installed (minimum version in `go.mod`).
-2. **PostgreSQL** running locally.
-3. **Podman** (or Docker) for local Whisper server mode.
-4. **Node.js 22.12+** and npm, to build the web UI (build time only; the binary
-   embeds the result).
-5. For Cloudflare mode: Cloudflare account with Workers AI enabled, account ID,
-   and API token.
+1. **Go** instalado (a versão mínima está no `go.mod`).
+2. **PostgreSQL** em execução na máquina local.
+3. **Podman** (ou Docker), para usar o servidor Whisper local.
+4. **Node.js 22.12+** e npm, para gerar o build da interface web. O Node.js só é
+   necessário no build, porque o binário embute o resultado.
+5. Para usar o Cloudflare: conta no Cloudflare com o Workers AI ativado, ID da
+   conta e token de API.
 
-### 🔧 Prepare GPU Acceleration (Additional for Podman on AlmaLinux/RHEL)
+### 🔧 Prepare a aceleração por GPU (adicional para Podman no AlmaLinux/RHEL)
 
-For the voice transcription (`make whisper`) to natively access your GPU through
-Podman using CDI mapping:
+Estes passos dão ao servidor de transcrição (`make whisper`) acesso nativo à GPU
+pelo Podman, com mapeamento CDI:
 
-1. **Add the official NVIDIA repository**:
+1. **Adicione o repositório oficial da NVIDIA**:
 
    ```bash
    curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | \
      sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo
    ```
 
-2. **Install the Toolkit**:
+2. **Instale o Toolkit**:
 
    ```bash
    sudo dnf install -y nvidia-container-toolkit
    ```
 
-3. **Generate Hardware Descriptors (CDI)** so Podman recognizes the environment:
+3. **Gere os descritores de hardware (CDI)** para o Podman reconhecer o ambiente:
 
    ```bash
    sudo mkdir -p /etc/cdi
    sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
    ```
 
-## ⚙️ Configuration
+## ⚙️ Configuração
 
-1. Clone the repository:
+1. Clone o repositório:
 
    ```bash
    git clone <repo-url>
    cd tekstobot
    ```
 
-2. Configure the environment variables:
+2. Configure as variáveis de ambiente:
 
    ```bash
    cp .env.example .env
-   # Edit the .env file with your database credentials
+   # Edite o arquivo .env com as credenciais do seu banco de dados
    ```
 
-### Transcription backend configuration
+### Configure o backend de transcrição
 
-TekstoBot supports two transcription backends:
+O TekstoBot aceita dois backends de transcrição:
 
-- `TRANSCRIBER_BACKEND=local` (default): uses `WHISPER_URL`.
-- `TRANSCRIBER_BACKEND=cloudflare`: uses Cloudflare Workers AI endpoint
-  `@cf/openai/whisper-large-v3-turbo`.
+- `TRANSCRIBER_BACKEND=local` (padrão): usa o `WHISPER_URL`.
+- `TRANSCRIBER_BACKEND=cloudflare`: usa o endpoint
+  `@cf/openai/whisper-large-v3-turbo` do Cloudflare Workers AI.
 
-Example local configuration:
+Exemplo de configuração local:
 
 ```bash
 TRANSCRIBER_BACKEND=local
@@ -94,41 +95,41 @@ WHISPER_URL=http://localhost:8000
 WHISPER_HEALTH_INTERVAL=30
 ```
 
-Example Cloudflare configuration:
+Exemplo de configuração com o Cloudflare:
 
 ```bash
 TRANSCRIBER_BACKEND=cloudflare
-CLOUDFLARE_ACCOUNT_ID=<your-account-id>
-CLOUDFLARE_API_TOKEN=<your-api-token>
-# Optional ISO 639-1 language code. Leave empty for auto-detection.
+CLOUDFLARE_ACCOUNT_ID=<id-da-sua-conta>
+CLOUDFLARE_API_TOKEN=<seu-token-de-api>
+# Código de idioma ISO 639-1 (opcional). Deixe vazio para detectar o idioma automaticamente.
 CLOUDFLARE_WHISPER_LANGUAGE=en
 ```
 
-When Cloudflare backend is selected, `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN` are required and validated during startup.
+Com o backend `cloudflare`, as variáveis `CLOUDFLARE_ACCOUNT_ID` e
+`CLOUDFLARE_API_TOKEN` são obrigatórias. O TekstoBot valida as duas ao iniciar.
 
-### Authentication (OIDC)
+### Autenticação (OIDC)
 
-TekstoBot supports OpenID Connect (OIDC) to protect the administrative dashboard.
-This is disabled by default (`OIDC_ENABLED=false`). When enabled, all data
-requires a valid session.
+O TekstoBot usa OpenID Connect (OIDC) para proteger o painel administrativo. A
+autenticação vem desativada (`OIDC_ENABLED=false`). Com a autenticação ativada,
+todos os dados exigem uma sessão válida.
 
-#### Configuration variables
+#### Variáveis de configuração
 
-- `OIDC_ENABLED`: Set to `true` to enable authentication.
-- `OIDC_ISSUER_URL`: The base URL of your OIDC provider.
-- `OIDC_CLIENT_ID`: The Client ID generated by your provider.
-- `OIDC_CLIENT_SECRET`: The Client Secret generated by your provider.
-- `OIDC_REDIRECT_URL`: The callback URL (e.g., `http://localhost:8080/auth/callback`).
-- `OIDC_SESSION_TTL`: Session duration in hours (default: `24`).
+- `OIDC_ENABLED`: use `true` para ativar a autenticação.
+- `OIDC_ISSUER_URL`: URL base do seu provedor OIDC.
+- `OIDC_CLIENT_ID`: Client ID gerado pelo seu provedor.
+- `OIDC_CLIENT_SECRET`: Client Secret gerado pelo seu provedor.
+- `OIDC_REDIRECT_URL`: URL de callback (exemplo: `http://localhost:8080/auth/callback`).
+- `OIDC_SESSION_TTL`: duração da sessão, em horas (padrão: `24`).
 
-#### Pocket ID Example
+#### Exemplo com o Pocket ID
 
-To use [Pocket ID](https://pocket-id.org/) as your provider:
+Para usar o [Pocket ID](https://pocket-id.org/) como provedor:
 
-1. In Pocket ID Admin, create a new client.
-2. Set the **Redirect URL** to your TekstoBot callback address.
-3. Add the following to your `.env`:
+1. Crie um cliente na administração do Pocket ID.
+2. Preencha o campo **Redirect URL** com o endereço de callback do seu TekstoBot.
+3. Adicione estas linhas ao seu `.env`:
 
 ```env
 OIDC_ENABLED=true
@@ -139,124 +140,129 @@ OIDC_REDIRECT_URL=http://localhost:8080/auth/callback
 OIDC_SESSION_TTL=24
 ```
 
-## 🏃 How to Run
+## 🏃 Como executar
 
-The project uses a `Makefile` to simplify common commands:
+O projeto usa um `Makefile` para simplificar os comandos comuns:
 
-1. **Migrations:** nothing to do. The bot applies pending migrations
-   automatically on startup.
+1. **Migrações:** nenhuma ação é necessária. O bot aplica as migrações pendentes
+   ao iniciar.
 
-2. **Start Whisper (Audio AI, local backend only):**
+2. **Inicie o Whisper (IA de áudio, só para o backend local):**
 
    ```bash
    make whisper
    ```
 
-3. **Run the Bot:**
+3. **Execute o bot:**
 
    ```bash
    make run
    ```
 
-4. **Access the Dashboard:** Open your browser at `http://localhost:8080` (or
-   the port defined in your `.env`).
+4. **Acesse o painel:** abra `http://localhost:8080` no navegador. Se o seu `.env`
+   define outra porta, use a porta do `.env`.
 
-## 📖 Makefile Commands
+## 📖 Comandos do Makefile
 
-Run `make` to see the list of available commands.
+Execute `make` para ver a lista de comandos disponíveis.
 
-To work on the UI with live reload, keep `make run` going, run
-`cd web && npm run dev` and open `http://localhost:5173`.
+Para desenvolver a interface com recarga automática:
 
-## Cloudflare backend notes
+1. Mantenha o `make run` em execução.
+2. Execute `cd web && npm run dev` em outro terminal.
+3. Abra `http://localhost:5173`.
 
-- Endpoint used by TekstoBot:
+## Notas sobre o backend Cloudflare
+
+- Endpoint usado pelo TekstoBot:
   `POST /client/v4/accounts/{ACCOUNT_ID}/ai/run/@cf/openai/whisper-large-v3-turbo`
-- Authentication: `Authorization: Bearer <CLOUDFLARE_API_TOKEN>`
-- Input format: base64-encoded audio bytes.
+- Autenticação: `Authorization: Bearer <CLOUDFLARE_API_TOKEN>`
+- Formato de entrada: bytes do áudio codificados em base64.
 
-### Limits and quotas
+### Limites e cotas
 
-Cloudflare Workers AI limits and pricing are managed by Cloudflare and can
-change over time. At the time of writing:
+O Cloudflare define os limites e os preços do Workers AI e pode alterar esses
+valores. Na data em que este texto foi escrito:
 
-- Automatic Speech Recognition default rate limit: 720 requests/minute.
-- `whisper-large-v3-turbo` pricing is charged by audio minute.
+- O limite padrão do reconhecimento automático de fala era de 720 requisições por
+  minuto.
+- O Cloudflare cobrava o `whisper-large-v3-turbo` por minuto de áudio.
 
-Always verify the latest values in Cloudflare docs:
+Consulte sempre os valores atuais na documentação do Cloudflare:
 
-- [Workers AI limits](https://developers.cloudflare.com/workers-ai/platform/limits)
-- [whisper-large-v3-turbo model page](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/)
+- [Limites do Workers AI](https://developers.cloudflare.com/workers-ai/platform/limits)
+- [Página do modelo whisper-large-v3-turbo](https://developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo/)
 
-### Troubleshooting (Cloudflare mode)
+### Solução de problemas (modo Cloudflare)
 
-- **Startup fails with missing Cloudflare credentials:** set
-  `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`.
-- **401/403 errors:** verify token validity, scopes, and account ID.
-- **429 errors / throttling:** request rate exceeded; apply retry/backoff in
-  your deployment workflow and monitor usage.
-- **Transcription errors in UI:** detailed backend errors are stored and shown in
-  media history to aid diagnosis.
+- **O bot não inicia porque faltam credenciais do Cloudflare:** defina
+  `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN`.
+- **Erros 401 ou 403:** verifique a validade do token, os escopos do token e o ID
+  da conta.
+- **Erros 429 (limite de requisições):** o número de requisições passou do limite.
+  Configure novas tentativas com espera crescente (_retry/backoff_) no seu fluxo de
+  implantação e monitore o uso.
+- **Erros de transcrição na interface:** o histórico guarda e mostra os erros
+  detalhados do backend para ajudar no diagnóstico.
 
-## 📦 Production Deployment (RPM + Quadlets)
+## 📦 Implantação em produção (RPM + Quadlets)
 
-For production environments on AlmaLinux/RHEL, TekstoBot can be installed as an
-RPM package that runs the bot as a **systemd** service and the local Whisper as a
-**Podman Quadlet**.
+Em produção, no AlmaLinux/RHEL, instale o TekstoBot como pacote RPM. O pacote
+executa o bot como serviço do **systemd** e o Whisper local como **Quadlet do
+Podman**.
 
-### 1. Requirements for Building the Package
+### 1. Requisitos para gerar o pacote
 
-Ensure you have the `nfpm` utility installed to generate the package:
+Instale o utilitário `nfpm`, que gera o pacote:
 
 ```bash
-# Example nfpm installation (Go-based tool)
+# Exemplo de instalação do nfpm (ferramenta escrita em Go)
 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 ```
 
-### 2. Generate and Install the Package
+### 2. Gere e instale o pacote
 
 ```bash
-# Build the optimized binary and generate the RPM
+# Compile o binário otimizado e gere o RPM
 make package
 
-# Install the generated package
+# Instale o pacote gerado
 sudo dnf install ./tekstobot-*.rpm
 ```
 
-### 3. Automatic GPU Configuration
+### 3. Configuração automática da GPU
 
-The RPM post-install script detects if NVIDIA support is present on the host.
+O script de pós-instalação do RPM detecta se a máquina tem suporte a NVIDIA.
 
-- **With GPU:** Whisper starts using the `cuda` image and CDI mapping.
-- **Without GPU:** Whisper automatically falls back to `cpu` mode.
+- **Com GPU:** o Whisper inicia com a imagem `cuda` e o mapeamento CDI.
+- **Sem GPU:** o Whisper inicia no modo `cpu`.
 
-### 4. Service Initialization
+### 4. Inicialização dos serviços
 
-Services are managed by systemd. On each `start` or `restart` of `tekstobot`, systemd
-reads `TRANSCRIBER_BACKEND` from `/etc/tekstobot.env` and either starts the local
-Whisper Quadlet (`local`) or stops it (`cloudflare`) so you do not need a separate
-sync step.
+O systemd gerencia os serviços. A cada `start` ou `restart` do `tekstobot`, o
+systemd lê `TRANSCRIBER_BACKEND` em `/etc/tekstobot.env`. Nenhum passo separado de
+sincronização é necessário:
+
+- **`TRANSCRIBER_BACKEND=local`:** o systemd inicia o serviço Whisper do Podman
+  junto com o bot.
+- **`TRANSCRIBER_BACKEND=cloudflare`:** o systemd para o serviço Whisper local, e o
+  bot não usa esse serviço. Configure as credenciais do Cloudflare no mesmo arquivo.
 
 ```bash
-# Configure your .env (required before starting)
+# Configure o .env (obrigatório antes de iniciar)
 sudo cp /etc/tekstobot.env.example /etc/tekstobot.env
 sudo vi /etc/tekstobot.env
 
-# Enable and start TekstoBot
+# Ative e inicie o TekstoBot
 sudo systemctl enable --now tekstobot
 
-# Follow the logs
+# Acompanhe os logs
 sudo journalctl -u tekstobot -f
 ```
 
-- **`TRANSCRIBER_BACKEND=local`:** the Podman Whisper service is started along with the bot.
-- **`TRANSCRIBER_BACKEND=cloudflare`:** the local Whisper service is stopped and not
-  used; configure Cloudflare credentials in the same file.
+Depois de alterar `TRANSCRIBER_BACKEND` ou outra configuração, execute
+`sudo systemctl restart tekstobot` para aplicar a mudança.
 
-After changing `TRANSCRIBER_BACKEND` (or other settings), run
-`sudo systemctl restart tekstobot` to apply them.
+## 📄 Licença
 
-## 📄 License
-
-This project is under the MIT license. See the [LICENSE](LICENSE) file for
-details.
+Este projeto usa a licença MIT. Veja os detalhes no arquivo [LICENSE](LICENSE).

@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	introduction = "Olá! Eu sou o TekstoBot 🤖, um robô que transforma mensagens de áudio em texto aqui no WhatsApp.\n\n" +
-		"O seu acesso será autorizado por um administrador em breve."
-	accessGranted = "Seu acesso ao TekstoBot foi autorizado! 🎉\n\n" +
-		"Agora você pode me enviar áudios, e eu respondo com a transcrição.\n\n" +
-		"As transcrições são processadas por inteligência artificial e não são perfeitas: enganos podem ocorrer."
+	introduction = "Olá! Eu sou o TekstoBot 🤖, um robô que transforma áudio em texto aqui no WhatsApp.\n\n" +
+		"Um administrador vai analisar o seu pedido de acesso. Se o administrador autorizar, eu aviso você por aqui."
+	accessGranted = "O administrador autorizou o seu acesso ao TekstoBot! 🎉\n\n" +
+		"Envie um áudio, e eu respondo com a transcrição (o áudio em texto).\n\n" +
+		"Uma inteligência artificial faz a transcrição e às vezes erra."
 )
 
 type Bot struct {
@@ -72,17 +72,17 @@ func (b *Bot) requestAccess(msg *whatsapp.Message) {
 	}
 	go msg.Reply(introduction)
 	if b.adminPhone != "" {
-		b.wa.Notify(b.adminPhone, fmt.Sprintf("⚠️ Novo usuário aguardando autorização no TekstoBot: %s (%s). Acesse a dashboard para aprovar.", name, phone))
+		b.wa.Notify(b.adminPhone, fmt.Sprintf("⚠️ Novo pedido de acesso ao TekstoBot: %s (%s).\n\nAbra o painel para autorizar ou ignorar o pedido.", name, phone))
 	}
 }
 
 func (b *Bot) transcribe(msg *whatsapp.Message) {
-	msg.Reply("⏳ *Processing...*")
+	msg.Reply("⏳ *Estou transcrevendo o áudio...*")
 
 	audio, err := msg.DownloadAudio()
 	if err != nil {
 		log.Printf("Failed to download audio from %s: %v", msg.Phone(), err)
-		msg.Reply("❌ Error: Failed to download media.")
+		msg.Reply("❌ Não consegui baixar o áudio. Envie o áudio de novo.")
 		return
 	}
 
@@ -98,8 +98,8 @@ func (b *Bot) transcribe(msg *whatsapp.Message) {
 
 	if failure != nil {
 		log.Printf("Failed to transcribe audio: %v", failure)
-		msg.Reply("❌ Error: Failed to transcribe audio with Whisper.")
+		msg.Reply("❌ Não consegui transcrever o áudio. Envie o áudio de novo. Se o erro continuar, avise o administrador.")
 		return
 	}
-	msg.Reply("📝 *Transcription:*\n\n" + result.Text)
+	msg.Reply("📝 *Transcrição:*\n\n" + result.Text)
 }

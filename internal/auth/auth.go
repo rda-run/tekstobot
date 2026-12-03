@@ -98,7 +98,7 @@ func (a *Auth) login(w http.ResponseWriter, r *http.Request) {
 func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	state, err := r.Cookie(stateCookie)
 	if err != nil || state.Value == "" || r.URL.Query().Get("state") != state.Value {
-		http.Error(w, "Invalid state parameter", http.StatusBadRequest)
+		http.Error(w, "O pedido de login não é válido ou expirou. Volte ao painel e entre de novo.", http.StatusBadRequest)
 		return
 	}
 	a.setCookie(w, stateCookie, "", -time.Second)
@@ -106,13 +106,13 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) {
 	email, name, err := a.identify(r.Context(), r.URL.Query().Get("code"))
 	if err != nil {
 		log.Printf("OIDC login failed: %v", err)
-		http.Error(w, "Authentication failed", http.StatusUnauthorized)
+		http.Error(w, "O TekstoBot não conseguiu confirmar a sua identidade. Volte ao painel e entre de novo.", http.StatusUnauthorized)
 		return
 	}
 	session, err := a.createSession(email, name)
 	if err != nil {
 		log.Printf("Failed to create session: %v", err)
-		http.Error(w, "Failed to create session", http.StatusInternalServerError)
+		http.Error(w, "O TekstoBot não conseguiu criar a sua sessão. Volte ao painel e entre de novo.", http.StatusInternalServerError)
 		return
 	}
 	a.setCookie(w, sessionCookie, session, a.sessionTTL)
@@ -155,13 +155,13 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(sessionCookie)
 		if err != nil {
-			http.Error(w, "Not signed in", http.StatusUnauthorized)
+			http.Error(w, "Entre no TekstoBot para continuar.", http.StatusUnauthorized)
 			return
 		}
 		var name string
 		err = a.db.QueryRowContext(r.Context(), "SELECT display_name FROM sessions WHERE id = $1 AND expires_at > NOW()", cookie.Value).Scan(&name)
 		if err != nil {
-			http.Error(w, "Session expired", http.StatusUnauthorized)
+			http.Error(w, "A sua sessão expirou. Entre de novo para continuar.", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userNameKey{}, name)))

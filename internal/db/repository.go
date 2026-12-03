@@ -153,7 +153,7 @@ func (r *Repository) FinishMedia(id int, language string, failure error) error {
 func (r *Repository) FailStalePending() error {
 	_, err := r.db.Exec(`
 		UPDATE processed_media
-		SET status = 'error', error_message = 'Transcription interrupted by a service restart.'
+		SET status = 'error', error_message = 'A transcrição parou porque o serviço reiniciou.'
 		WHERE status = 'pending'
 	`)
 	return err

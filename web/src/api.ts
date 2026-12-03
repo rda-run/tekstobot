@@ -31,13 +31,15 @@ export function whenUnauthorized(fn: () => void) {
 }
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const resp = await fetch(path, { method, body: JSON.stringify(body) });
+  const resp = await fetch(path, { method, body: JSON.stringify(body) }).catch(() => {
+    throw new Error("O painel não conseguiu acessar o servidor. Verifique a sua conexão.");
+  });
   if (resp.status === 401) {
     // A tela de login assume; a promessa fica pendente para ninguém mostrar aviso de erro.
     onUnauthorized();
     return new Promise<T>(() => {});
   }
-  if (!resp.ok) throw new Error((await resp.text()).trim() || `error ${resp.status}`);
+  if (!resp.ok) throw new Error((await resp.text()).trim() || `O servidor respondeu com o erro ${resp.status}.`);
   if (resp.status === 204) return undefined as T;
   return resp.json();
 }

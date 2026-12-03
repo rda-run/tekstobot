@@ -62,14 +62,14 @@ export function App() {
   if (!info) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader size={24} />
+        <Loader size={24} aria-label="Carregando" />
       </div>
     );
   }
   if (info.migrationError) return <Maintenance info={info} />;
 
   const senders = new Map(media?.map((m) => [m.senderPhone, m.senderName || m.senderPhone]));
-  const filterItems = Object.fromEntries([[ALL, "All users"], ...[...senders].sort((a, b) => a[1].localeCompare(b[1]))]);
+  const filterItems = Object.fromEntries([[ALL, "Todos os usuários"], ...[...senders].sort((a, b) => a[1].localeCompare(b[1]))]);
   const shown = media?.filter((m) => filter === ALL || m.senderPhone === filter);
   // Só conta o que está à vista: trocar o filtro não pode apagar registros escondidos.
   const selected = shown?.filter((m) => checked.has(m.id)).map((m) => m.id) ?? [];
@@ -84,31 +84,31 @@ export function App() {
           <div className="flex min-h-14 flex-wrap items-center gap-3 border-b border-kumo-tint py-2 pr-3 pl-5">
             {shown && shown.length > 0 && (
               <Checkbox
-                aria-label="Select all records"
+                aria-label="Selecionar todos os registros"
                 checked={allSelected}
                 indeterminate={selected.length > 0 && !allSelected}
                 onCheckedChange={() => setChecked(new Set(allSelected ? [] : shown.map((m) => m.id)))}
               />
             )}
-            <h1 id="t-history" className="rotulo !text-xs">Processing history</h1>
+            <h1 id="t-history" className="rotulo !text-xs">Histórico de transcrições</h1>
             {selected.length > 0 && (
               <div className="flex items-center gap-1 font-mono text-xs text-kumo-subtle">
-                {selected.length} selected
-                <DeleteButton label="Delete selected records permanently" onDelete={() => deleteMedia(selected)} />
+                Selecionados: {selected.length}
+                <DeleteButton label="Apagar para sempre os registros selecionados" onDelete={() => deleteMedia(selected)} />
               </div>
             )}
             <div className="ml-auto w-full sm:w-[220px]">
-              <Select aria-label="Filter by user" className="w-full" value={filter} onValueChange={(v) => setFilter(v ?? ALL)} items={filterItems} />
+              <Select aria-label="Filtrar por usuário" className="w-full" value={filter} onValueChange={(v) => setFilter(v ?? ALL)} items={filterItems} />
             </div>
           </div>
           {!shown ? (
             <div className="flex justify-center py-12">
-              <Loader size={24} />
+              <Loader size={24} aria-label="Carregando" />
             </div>
           ) : shown.length === 0 ? (
             <div className="px-5 py-12 text-center">
-              <p className="m-0 font-mono text-sm font-bold text-[var(--teksto-ink)]">No media</p>
-              <p className="m-0 mt-1 text-sm text-kumo-subtle">Processed media will automatically appear here.</p>
+              <p className="m-0 font-mono text-sm font-bold text-[var(--teksto-ink)]">Nenhum áudio</p>
+              <p className="m-0 mt-1 text-sm text-kumo-subtle">Cada áudio que o bot recebe aparece aqui.</p>
             </div>
           ) : (
             <ul className="m-0 list-none p-0">
@@ -145,20 +145,20 @@ function Login({ expired }: { expired: boolean }) {
           <span className="font-mono text-sm text-[#55636f]">/ rda.run</span>
         </div>
         <p className="m-0 max-w-sm self-start rounded-md bg-[#0b0f13] px-5 pt-4 pb-5 font-mono text-3xl leading-tight font-bold tracking-tight text-[#eef3f6]">
-          Voice messages in, <span className="text-[#93bee5]">text out.</span>
+          O áudio entra, <span className="text-[#93bee5]">o texto sai.</span>
         </p>
       </div>
       <main className="grid min-h-dvh grid-rows-[1fr_auto_1.618fr] justify-items-center px-6 py-10">
         <div className="row-start-2 flex w-full max-w-sm flex-col items-start gap-7">
           <Mark size={72} />
           <div className="flex flex-col gap-2">
-            <h1 className="m-0 font-mono text-2xl font-bold tracking-tight text-[var(--teksto-ink)]">Sign in to TekstoBot</h1>
+            <h1 className="m-0 font-mono text-2xl font-bold tracking-tight text-[var(--teksto-ink)]">Entre no TekstoBot</h1>
             <p className="m-0 text-sm text-kumo-subtle">
-              {expired ? "Your session expired. Sign in again to continue." : "Use your single sign-on account to open the dashboard."}
+              {expired ? "A sua sessão expirou. Entre de novo para continuar." : "Use a sua conta de login único para abrir o painel."}
             </p>
           </div>
           <Button variant="primary" size="lg" icon={SignInIcon} onClick={() => location.assign("/auth/login")}>
-            Sign in with SSO
+            Entrar
           </Button>
         </div>
       </main>
@@ -174,7 +174,7 @@ function Mark({ size }: { size: number }) {
 function Header({ info, status, onAccess }: { info: Info; status: Status | null; onAccess: () => void }) {
   const [theme, toggleTheme] = useTheme();
   const pending = status?.attempts.length ?? 0;
-  const themeLabel = theme === "dark" ? "Use light theme" : "Use dark theme";
+  const themeLabel = theme === "dark" ? "Usar tema claro" : "Usar tema escuro";
   return (
     <header className="sticky top-0 z-10 border-b border-kumo-hairline bg-kumo-canvas/90 backdrop-blur">
       <div className="mx-auto flex min-h-14 w-full max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-1 px-4 py-1.5 sm:px-8">
@@ -188,13 +188,13 @@ function Header({ info, status, onAccess }: { info: Info; status: Status | null;
         {status && (
           <span className="flex items-center gap-2 font-mono text-xs text-kumo-subtle">
             <span className={"inline-block size-2 rounded-full " + (status.connected ? "bg-kumo-success" : "bg-kumo-danger")} />
-            {status.connected ? "connected" : "disconnected"}
+            {status.connected ? "conectado" : "desconectado"}
           </span>
         )}
         <div className="ml-auto flex items-center gap-2">
           <span className="mr-1 hidden font-mono text-xs text-kumo-inactive sm:inline">v{info.version}</span>
           <Button size="sm" variant="outline" icon={UsersIcon} onClick={onAccess}>
-            Access
+            Acessos
             {pending > 0 && <Badge variant="error">{pending}</Badge>}
           </Button>
           <Button size="sm" shape="square" variant="ghost" icon={theme === "dark" ? SunIcon : MoonIcon} aria-label={themeLabel} title={themeLabel} onClick={toggleTheme} />
@@ -202,7 +202,7 @@ function Header({ info, status, onAccess }: { info: Info; status: Status | null;
             <>
               <span className="ml-1 hidden max-w-[140px] truncate font-mono text-xs text-kumo-subtle sm:inline">{info.userName}</span>
               <Button size="sm" variant="outline" onClick={() => location.assign("/auth/logout")}>
-                Logout
+                Sair
               </Button>
             </>
           )}
@@ -218,24 +218,35 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void
   if (confirm) {
     return (
       <Button size="sm" variant="destructive" autoFocus onBlur={() => setConfirm(false)} onClick={onDelete}>
-        Confirm
+        Confirmar
       </Button>
     );
   }
   return <Button shape="square" variant="ghost" icon={TrashIcon} aria-label={label} title={label} onClick={() => setConfirm(true)} />;
 }
 
-const STATUS_BADGE = { pending: "warning", error: "error", completed: "success" } as const;
+const STATUS_BADGE = {
+  pending: { variant: "warning", label: "transcrevendo" },
+  error: { variant: "error", label: "erro" },
+  completed: { variant: "success", label: "concluído" },
+} as const;
 
-const languages = new Intl.DisplayNames("en", { type: "language" });
+// Versões antigas também gravavam imagens.
+const MEDIA_TYPE: Record<string, string> = { audio: "áudio", image: "imagem" };
+
+const languages = new Intl.DisplayNames("pt-BR", { type: "language" });
+
+function decimal(n: number, digits: number) {
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
 
 function details(m: Media) {
   const minutes = Math.floor(m.audioSeconds / 60);
   const seconds = String(m.audioSeconds % 60).padStart(2, "0");
   return [
     m.audioSeconds > 0 && `${minutes}:${seconds}`,
-    m.audioBytes > 0 && `${(m.audioBytes / 1e6).toFixed(2)} MB`,
-    m.status === "completed" && m.transcriptionSeconds > 0 && `transcribed in ${m.transcriptionSeconds.toFixed(1)} s`,
+    m.audioBytes > 0 && `${decimal(m.audioBytes / 1e6, 2)} MB`,
+    m.status === "completed" && m.transcriptionSeconds > 0 && `transcrito em ${decimal(m.transcriptionSeconds, 1)} s`,
     // Alguns servidores devolvem o nome do idioma no lugar do código.
     /^[a-z]{2,3}$/.test(m.language) ? languages.of(m.language) : m.language,
   ]
@@ -248,11 +259,11 @@ type MediaRowProps = { media: Media; checked: boolean; onCheck: (on: boolean) =>
 function MediaRow({ media: m, checked, onCheck, onDelete }: MediaRowProps) {
   return (
     <li className="flex items-center gap-3 border-b border-kumo-tint py-3 pr-2 pl-5 last:border-b-0">
-      <Checkbox aria-label={`Select record from ${m.senderName || m.senderPhone}, ${when(m.createdAt)}`} checked={checked} onCheckedChange={onCheck} />
+      <Checkbox aria-label={`Selecionar o registro de ${m.senderName || m.senderPhone}, ${when(m.createdAt)}`} checked={checked} onCheckedChange={onCheck} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-xs text-kumo-subtle">
         <span className="flex items-center gap-2">
-          <Badge variant="neutral">{m.mediaType}</Badge>
-          <Badge variant={STATUS_BADGE[m.status]}>{m.status}</Badge>
+          <Badge variant="neutral">{MEDIA_TYPE[m.mediaType] ?? m.mediaType}</Badge>
+          <Badge variant={STATUS_BADGE[m.status].variant}>{STATUS_BADGE[m.status].label}</Badge>
         </span>
         <span className="truncate">
           {m.senderName || m.senderPhone} · {when(m.createdAt)}
@@ -260,7 +271,7 @@ function MediaRow({ media: m, checked, onCheck, onDelete }: MediaRowProps) {
         <span>{details(m)}</span>
         {m.errorMessage && <span className="break-words text-kumo-danger">{m.errorMessage}</span>}
       </div>
-      <DeleteButton label="Delete this record permanently" onDelete={onDelete} />
+      <DeleteButton label="Apagar este registro para sempre" onDelete={onDelete} />
     </li>
   );
 }
@@ -282,14 +293,14 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog size="lg" className="p-0">
         <div className="flex items-center border-b border-kumo-tint py-4 pr-4 pl-6">
-          <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">Access management</Dialog.Title>
-          <Dialog.Close render={(p) => <Button {...p} className="ml-auto" shape="square" variant="ghost" icon={XIcon} aria-label="Close" />} />
+          <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">Gerenciar acessos</Dialog.Title>
+          <Dialog.Close render={(p) => <Button {...p} className="ml-auto" shape="square" variant="ghost" icon={XIcon} aria-label="Fechar" />} />
         </div>
         <div className="flex max-h-[70vh] flex-col gap-6 overflow-y-auto px-6 py-5">
           <section className="flex flex-col gap-2">
-            <h2 className="rotulo">Pending attempts</h2>
+            <h2 className="rotulo">Pedidos pendentes</h2>
             {status.attempts.length === 0 ? (
-              <p className="m-0 text-sm text-kumo-subtle">No pending attempts.</p>
+              <p className="m-0 text-sm text-kumo-subtle">Nenhum pedido pendente.</p>
             ) : (
               <ul className="m-0 list-none p-0">
                 {status.attempts.map((a) => (
@@ -297,14 +308,14 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="font-mono text-sm">{a.phoneNumber}</span>
                       <span className="truncate text-xs text-kumo-subtle">
-                        {a.pushName || "Unknown"} · {when(a.lastAttempt)}
+                        {a.pushName || "Sem nome"} · {when(a.lastAttempt)}
                       </span>
                     </div>
                     <Button size="sm" variant="primary" icon={CheckIcon} onClick={() => run(api.allowAttempt(a.id))}>
-                      Authorize
+                      Autorizar
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => run(api.ignoreAttempt(a.id))}>
-                      Ignore
+                      Ignorar
                     </Button>
                   </li>
                 ))}
@@ -312,9 +323,9 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
             )}
           </section>
           <section className="flex flex-col gap-2">
-            <h2 className="rotulo">Authorized</h2>
+            <h2 className="rotulo">Telefones autorizados</h2>
             {phones.length === 0 ? (
-              <p className="m-0 text-sm text-kumo-subtle">No registered phones.</p>
+              <p className="m-0 text-sm text-kumo-subtle">Nenhum telefone autorizado.</p>
             ) : (
               <ul className="m-0 list-none p-0">
                 {phones.map((p) => (
@@ -323,7 +334,7 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
                       <span className="font-mono text-sm">{p.phoneNumber}</span>
                       <span className="truncate text-xs text-kumo-subtle">{p.description}</span>
                     </div>
-                    <DeleteButton label={`Remove ${p.phoneNumber} and its media`} onDelete={() => run(api.deletePhone(p.id))} />
+                    <DeleteButton label={`Remover o acesso de ${p.phoneNumber} e apagar os registros desse telefone`} onDelete={() => run(api.deletePhone(p.id))} />
                   </li>
                 ))}
               </ul>
@@ -352,19 +363,19 @@ function PairingDialog({ qr, onReset }: { qr: string | null; onReset: () => Prom
   return (
     <Dialog.Root open>
       <Dialog size="base" className="flex flex-col items-center gap-4 p-6 text-center outline-none">
-        <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">{qr ? "WhatsApp pairing" : "WhatsApp disconnected"}</Dialog.Title>
+        <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">{qr ? "Conecte o WhatsApp" : "WhatsApp desconectado"}</Dialog.Title>
         {qr ? (
           <>
-            <img src={`data:image/png;base64,${qr}`} alt="QR code" width={256} height={256} className="rounded border border-kumo-hairline" />
-            <Dialog.Description className="text-sm text-kumo-subtle">Scan the QR code with WhatsApp on your phone to connect the bot.</Dialog.Description>
+            <img src={`data:image/png;base64,${qr}`} alt="Código QR" width={256} height={256} className="rounded border border-kumo-hairline" />
+            <Dialog.Description className="text-sm text-kumo-subtle">Escaneie o código QR com o WhatsApp do seu celular para conectar o bot.</Dialog.Description>
           </>
         ) : (
           <>
             <Dialog.Description className="text-sm text-kumo-subtle">
-              The bot is not connected and the session expired or got stuck. Clear the session, then restart the bot to get a new QR code.
+              O bot não está conectado: a sessão do WhatsApp expirou ou travou. Limpe a sessão. Depois, reinicie o bot para gerar um código QR novo.
             </Dialog.Description>
             <Button variant="destructive" loading={resetting} onClick={reset}>
-              Clear session
+              Limpar sessão
             </Button>
           </>
         )}
@@ -377,14 +388,14 @@ function Maintenance({ info }: { info: Info }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-4 p-6 text-center">
       <WarningIcon size={48} className="text-kumo-danger" aria-hidden="true" />
-      <h1 className="m-0 font-mono text-xl font-bold text-[var(--teksto-ink)]">Critical database failure</h1>
-      <p className="m-0 text-kumo-subtle">System migrations could not be applied correctly.</p>
+      <h1 className="m-0 font-mono text-xl font-bold text-[var(--teksto-ink)]">Falha grave no banco de dados</h1>
+      <p className="m-0 text-kumo-subtle">O TekstoBot não conseguiu atualizar o banco de dados.</p>
       <pre className="m-0 w-full overflow-x-auto rounded border border-kumo-hairline bg-kumo-base p-4 text-left font-mono text-xs whitespace-pre-wrap text-kumo-danger">{info.migrationError}</pre>
       <p className="m-0 text-left text-sm text-kumo-subtle">
-        The WhatsApp bot has been disabled for safety to prevent data corruption. To diagnose the problem, run on the server:
+        O TekstoBot desligou o bot do WhatsApp para proteger os dados. Para descobrir a causa, execute este comando no servidor:
       </p>
       <code className="w-full rounded border border-kumo-hairline bg-kumo-base p-2 text-left font-mono text-xs">journalctl -u tekstobot -n 50</code>
-      <p className="m-0 font-mono text-xs text-kumo-inactive">TekstoBot v{info.version} · maintenance mode</p>
+      <p className="m-0 font-mono text-xs text-kumo-inactive">TekstoBot v{info.version} · modo de manutenção</p>
     </main>
   );
 }

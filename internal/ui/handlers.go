@@ -75,10 +75,10 @@ func endpoint(handle func(*http.Request) (any, error)) http.HandlerFunc {
 		v, err := handle(r)
 		switch {
 		case errors.Is(err, errBadRequest):
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			http.Error(w, "O servidor não entendeu o pedido. Recarregue a página e tente de novo.", http.StatusBadRequest)
 		case err != nil:
 			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			http.Error(w, "O servidor não concluiu a ação. Detalhe: "+err.Error(), http.StatusInternalServerError)
 		case v == nil:
 			w.WriteHeader(http.StatusNoContent)
 		default:

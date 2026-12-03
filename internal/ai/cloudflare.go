@@ -51,7 +51,7 @@ func (c *CloudflareClient) Transcribe(audio []byte) (Result, error) {
 		return Result{}, err
 	}
 	if !out.Success {
-		return Result{}, fmt.Errorf("transcription failed: %s", out.Errors)
+		return Result{}, fmt.Errorf("a transcrição falhou: %s", out.Errors)
 	}
 	return Result{out.Result.Text, out.Result.Info.Language}, nil
 }
