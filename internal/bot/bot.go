@@ -84,13 +84,13 @@ func (b *Bot) transcribe(msg *whatsapp.Message) {
 	}
 
 	// O histórico é secundário: falhar ao gravar não impede a resposta.
-	id, err := b.repo.CreateAudio(msg.Phone(), audio)
+	id, err := b.repo.CreateAudio(msg.Phone(), len(audio), msg.AudioSeconds())
 	if err != nil {
-		log.Printf("Failed to save audio: %v", err)
+		log.Printf("Failed to record audio: %v", err)
 	}
 	result, failure := b.transcriber.Transcribe(audio)
-	if err := b.repo.FinishMedia(id, result.Text, failure); err != nil {
-		log.Printf("Failed to save transcription: %v", err)
+	if err := b.repo.FinishMedia(id, result.Language, failure); err != nil {
+		log.Printf("Failed to record transcription: %v", err)
 	}
 
 	if failure != nil {

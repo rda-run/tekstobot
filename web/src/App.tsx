@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Dialog, Loader, Select } from "@cloudflare/kumo";
 import {
-  CaretDownIcon,
-  CaretUpIcon,
   CheckIcon,
   MoonIcon,
   SignInIcon,
@@ -204,42 +202,37 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => void
 
 const STATUS_BADGE = { pending: "warning", error: "error", completed: "success" } as const;
 
+const languages = new Intl.DisplayNames("en", { type: "language" });
+
+function details(m: Media) {
+  const minutes = Math.floor(m.audioSeconds / 60);
+  const seconds = String(m.audioSeconds % 60).padStart(2, "0");
+  return [
+    m.audioSeconds > 0 && `${minutes}:${seconds}`,
+    m.audioBytes > 0 && `${(m.audioBytes / 1e6).toFixed(2)} MB`,
+    m.status === "completed" && m.transcriptionSeconds > 0 && `transcribed in ${m.transcriptionSeconds.toFixed(1)} s`,
+    // Alguns servidores devolvem o nome do idioma no lugar do código.
+    /^[a-z]{2,3}$/.test(m.language) ? languages.of(m.language) : m.language,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function MediaRow({ media: m, onDelete }: { media: Media; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
   return (
-    <li className="border-b border-kumo-tint last:border-b-0">
-      <div className="flex min-h-14 items-center gap-2 py-2 pr-2 pl-5">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1 border-0 bg-transparent p-0 text-left text-inherit"
-        >
-          <span className="flex items-center gap-2">
-            <Badge variant="neutral">{m.mediaType}</Badge>
-            <Badge variant={STATUS_BADGE[m.status]}>{m.status}</Badge>
-          </span>
-          <span className="truncate font-mono text-xs text-kumo-subtle">
-            {m.senderName || m.senderPhone} · {when(m.createdAt)}
-          </span>
-        </button>
-        <DeleteButton label="Delete this media permanently" onDelete={onDelete} />
-        <Button shape="square" variant="ghost" icon={open ? CaretUpIcon : CaretDownIcon} aria-label={open ? "Collapse" : "Expand"} onClick={() => setOpen(!open)} />
+    <li className="flex items-center gap-2 border-b border-kumo-tint py-3 pr-2 pl-5 last:border-b-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-xs text-kumo-subtle">
+        <span className="flex items-center gap-2">
+          <Badge variant="neutral">{m.mediaType}</Badge>
+          <Badge variant={STATUS_BADGE[m.status]}>{m.status}</Badge>
+        </span>
+        <span className="truncate">
+          {m.senderName || m.senderPhone} · {when(m.createdAt)}
+        </span>
+        <span>{details(m)}</span>
+        {m.errorMessage && <span className="break-words text-kumo-danger">{m.errorMessage}</span>}
       </div>
-      {open && (
-        <div className="flex flex-col gap-3 border-t border-kumo-tint bg-kumo-canvas px-5 py-4">
-          {m.mediaType === "audio" && <audio controls preload="none" src={api.mediaFile(m.id)} className="h-10 w-full" />}
-          {m.status === "pending" ? (
-            <p className="m-0 flex items-center gap-2 font-mono text-sm text-kumo-subtle">
-              <Loader size={16} /> Awaiting transcription...
-            </p>
-          ) : (
-            <p className={"m-0 font-mono text-sm break-words whitespace-pre-wrap " + (m.status === "error" ? "text-kumo-danger" : "")}>
-              {m.status === "error" ? m.errorMessage : m.extractedText}
-            </p>
-          )}
-        </div>
-      )}
+      <DeleteButton label="Delete this record permanently" onDelete={onDelete} />
     </li>
   );
 }

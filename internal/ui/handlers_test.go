@@ -19,10 +19,9 @@ func TestRoutesRegister(t *testing.T) {
 func TestUnauthenticated(t *testing.T) {
 	handler := (&Server{Auth: &auth.Auth{}}).routes()
 	for path, want := range map[string]int{
-		"/":                 http.StatusOK,
-		"/api/info":         http.StatusUnauthorized,
-		"/api/media":        http.StatusUnauthorized,
-		"/api/media/1/file": http.StatusUnauthorized,
+		"/":          http.StatusOK,
+		"/api/info":  http.StatusUnauthorized,
+		"/api/media": http.StatusUnauthorized,
 	} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))

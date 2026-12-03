@@ -12,12 +12,16 @@ export type Phone = { id: number; phoneNumber: string; description: string };
 export type Media = {
   id: number;
   mediaType: string;
-  extractedText: string;
   senderPhone: string;
   senderName: string;
   status: "pending" | "error" | "completed";
   errorMessage: string;
   createdAt: string;
+  // Zerados quando desconhecidos, como nos registros antigos.
+  audioBytes: number;
+  audioSeconds: number;
+  transcriptionSeconds: number;
+  language: string;
 };
 
 // Avisado quando a API responde 401, para a interface mostrar a tela de login.
@@ -45,7 +49,6 @@ export const api = {
   phones: () => req<Phone[]>("GET", "/api/phones"),
   deletePhone: (id: number) => req<void>("DELETE", `/api/phones/${id}`),
   media: () => req<Media[]>("GET", "/api/media"),
-  mediaFile: (id: number) => `/api/media/${id}/file`,
   deleteMedia: (id: number) => req<void>("DELETE", `/api/media/${id}`),
   allowAttempt: (id: number) => req<void>("POST", `/api/attempts/${id}/allow`),
   ignoreAttempt: (id: number) => req<void>("DELETE", `/api/attempts/${id}`),

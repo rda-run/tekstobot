@@ -111,7 +111,7 @@ When Cloudflare backend is selected, `CLOUDFLARE_ACCOUNT_ID` and
 
 TekstoBot supports OpenID Connect (OIDC) to protect the administrative dashboard.
 This is disabled by default (`OIDC_ENABLED=false`). When enabled, all data
-and media files require a valid session.
+requires a valid session.
 
 #### Configuration variables
 

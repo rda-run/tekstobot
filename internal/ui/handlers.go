@@ -49,7 +49,6 @@ func (s *Server) routes() http.Handler {
 	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.IgnoreAttempt))
 	api.Handle("GET /api/media", endpoint(s.listMedia))
 	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
-	api.HandleFunc("GET /api/media/{id}/file", s.mediaFile)
 
 	protected := http.NewCrossOriginProtection().Handler(api)
 	if s.Auth != nil {
@@ -140,14 +139,4 @@ func (s *Server) listPhones(*http.Request) (any, error) {
 
 func (s *Server) listMedia(*http.Request) (any, error) {
 	return s.Repo.ListMedia()
-}
-
-func (s *Server) mediaFile(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.Atoi(r.PathValue("id"))
-	path, err := s.Repo.MediaFile(id)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
-		return
-	}
-	http.ServeFile(w, r, path)
 }

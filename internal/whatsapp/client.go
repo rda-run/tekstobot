@@ -133,6 +133,10 @@ func (m *Message) HasAudio() bool {
 	return m.evt.Message.GetAudioMessage() != nil
 }
 
+func (m *Message) AudioSeconds() int {
+	return int(m.evt.Message.GetAudioMessage().GetSeconds())
+}
+
 func (m *Message) DownloadAudio() ([]byte, error) {
 	return m.wa.Download(context.Background(), m.evt.Message.GetAudioMessage())
 }
