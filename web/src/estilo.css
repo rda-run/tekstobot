@@ -78,15 +78,6 @@ html:root[data-mode] {
   isolation: isolate;
 }
 
-/* Em telas de toque, campos com 16px: abaixo disso o iPhone dá zoom ao focar. */
-@media (pointer: coarse) {
-  input,
-  select,
-  textarea {
-    font-size: 16px !important;
-  }
-}
-
 /* Painel da marca na tela de login: tinta escura com a grade de 32px do rda.run
    (linhas azuis a 10%). É escuro nos dois temas, como a barra de título da marca. */
 .login-panel {

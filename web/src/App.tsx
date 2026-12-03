@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Dialog, Input, Loader, Select } from "@cloudflare/kumo";
+import { Badge, Button, Dialog, Loader, Select } from "@cloudflare/kumo";
 import {
   CaretDownIcon,
   CaretUpIcon,
   CheckIcon,
   MoonIcon,
-  PlusIcon,
   SignInIcon,
   SunIcon,
   TrashIcon,
@@ -70,11 +69,6 @@ export function App() {
   }
   if (info.migrationError) return <Maintenance info={info} />;
 
-  // Os nomes no histórico vêm dos telefones liberados, que não contam na revisão.
-  const reload = () => {
-    revision.current = "";
-    load().catch(showError);
-  };
   const senders = new Map(media?.map((m) => [m.senderPhone, m.senderName || m.senderPhone]));
   const filterItems = Object.fromEntries([[ALL, "All users"], ...[...senders].sort((a, b) => a[1].localeCompare(b[1]))]);
   const shown = media?.filter((m) => filter === ALL || m.senderPhone === filter);
@@ -108,7 +102,7 @@ export function App() {
           )}
         </section>
       </main>
-      {access && status && <AccessDialog status={status} onClose={() => setAccess(false)} onChange={reload} />}
+      {access && status && <AccessDialog status={status} onClose={() => setAccess(false)} onChange={() => load().catch(showError)} />}
       {status && !status.connected && <PairingDialog qr={status.qr} onReset={load} />}
     </div>
   );
@@ -252,8 +246,6 @@ function MediaRow({ media: m, onDelete }: { media: Media; onDelete: () => void }
 
 function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: () => void; onChange: () => void }) {
   const [phones, setPhones] = useState<Phone[]>([]);
-  const [phone, setPhone] = useState("");
-  const [description, setDescription] = useState("");
   const loadPhones = () => api.phones().then(setPhones, showError);
   useEffect(() => {
     loadPhones();
@@ -264,16 +256,6 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
       loadPhones();
       onChange();
     }, showError);
-
-  function add(e: React.FormEvent) {
-    e.preventDefault();
-    run(
-      api.allowPhone(phone, description).then(() => {
-        setPhone("");
-        setDescription("");
-      }),
-    );
-  }
 
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
@@ -297,7 +279,7 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
                         {a.pushName || "Unknown"} · {when(a.lastAttempt)}
                       </span>
                     </div>
-                    <Button size="sm" variant="primary" icon={CheckIcon} onClick={() => run(api.allowPhone(a.phoneNumber, a.pushName))}>
+                    <Button size="sm" variant="primary" icon={CheckIcon} onClick={() => run(api.allowAttempt(a.id))}>
                       Authorize
                     </Button>
                     <Button size="sm" variant="outline" onClick={() => run(api.ignoreAttempt(a.id))}>
@@ -307,16 +289,6 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
                 ))}
               </ul>
             )}
-          </section>
-          <section className="flex flex-col gap-2">
-            <h2 className="rotulo">Add manually</h2>
-            <form onSubmit={add} className="flex flex-wrap items-end gap-2">
-              <Input label="Number" placeholder="5511..." inputMode="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} className="min-w-[140px] flex-1" />
-              <Input label="Name" placeholder="Name or description" value={description} onChange={(e) => setDescription(e.target.value)} className="min-w-[140px] flex-1" />
-              <Button type="submit" variant="primary" icon={PlusIcon}>
-                Add
-              </Button>
-            </form>
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="rotulo">Authorized</h2>

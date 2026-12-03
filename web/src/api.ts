@@ -26,13 +26,8 @@ export function whenUnauthorized(fn: () => void) {
   onUnauthorized = fn;
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const resp = await fetch(path, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "same-origin",
-  });
+async function req<T>(method: string, path: string): Promise<T> {
+  const resp = await fetch(path, { method });
   if (resp.status === 401) {
     // A tela de login assume; a promessa fica pendente para ninguém mostrar aviso de erro.
     onUnauthorized();
@@ -48,10 +43,10 @@ export const api = {
   status: () => req<Status>("GET", "/api/status"),
   resetWhatsApp: () => req<void>("POST", "/api/whatsapp/reset"),
   phones: () => req<Phone[]>("GET", "/api/phones"),
-  allowPhone: (phone: string, description: string) => req<void>("POST", "/api/phones", { phone, description }),
   deletePhone: (id: number) => req<void>("DELETE", `/api/phones/${id}`),
   media: () => req<Media[]>("GET", "/api/media"),
   mediaFile: (id: number) => `/api/media/${id}/file`,
   deleteMedia: (id: number) => req<void>("DELETE", `/api/media/${id}`),
+  allowAttempt: (id: number) => req<void>("POST", `/api/attempts/${id}/allow`),
   ignoreAttempt: (id: number) => req<void>("DELETE", `/api/attempts/${id}`),
 };

@@ -4,10 +4,8 @@ package ui
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -46,8 +44,8 @@ func (s *Server) routes() http.Handler {
 	api.Handle("GET /api/status", endpoint(s.status))
 	api.Handle("POST /api/whatsapp/reset", endpoint(s.resetWhatsApp))
 	api.Handle("GET /api/phones", endpoint(s.listPhones))
-	api.Handle("POST /api/phones", endpoint(s.allowPhone))
 	api.Handle("DELETE /api/phones/{id}", byID(s.Repo.DeletePhone))
+	api.Handle("POST /api/attempts/{id}/allow", byID(s.Bot.Allow))
 	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.IgnoreAttempt))
 	api.Handle("GET /api/media", endpoint(s.listMedia))
 	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
@@ -138,21 +136,6 @@ func (s *Server) resetWhatsApp(*http.Request) (any, error) {
 
 func (s *Server) listPhones(*http.Request) (any, error) {
 	return s.Repo.ListPhones()
-}
-
-var nonDigits = regexp.MustCompile(`\D`)
-
-func (s *Server) allowPhone(r *http.Request) (any, error) {
-	var body struct{ Phone, Description string }
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
-		return nil, errBadRequest
-	}
-	// O WhatsApp identifica o remetente só por dígitos: "+55 (11) 9..." nunca casaria.
-	phone := nonDigits.ReplaceAllString(body.Phone, "")
-	if phone == "" {
-		return nil, errBadRequest
-	}
-	return nil, s.Bot.Allow(phone, body.Description)
 }
 
 func (s *Server) listMedia(*http.Request) (any, error) {

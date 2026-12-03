@@ -34,10 +34,10 @@ func (b *Bot) Start() error {
 	return b.wa.Start(b.handle)
 }
 
-// Allow libera o telefone e avisa quem estava aguardando.
-func (b *Bot) Allow(phone, description string) error {
-	wasPending, err := b.repo.AllowPhone(phone, description)
-	if err == nil && wasPending {
+// Allow libera quem está na fila de pendentes e avisa a pessoa.
+func (b *Bot) Allow(attemptID int) error {
+	phone, err := b.repo.AllowAttempt(attemptID)
+	if err == nil && phone != "" {
 		b.wa.Notify(phone, accessGranted)
 	}
 	return err

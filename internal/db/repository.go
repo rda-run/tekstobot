@@ -39,17 +39,6 @@ func (r *Repository) IsPhoneAllowed(phone string) (allowed bool, err error) {
 	return allowed, err
 }
 
-// AllowPhone libera o telefone, tira-o da fila de pendentes e informa se ele estava nela.
-func (r *Repository) AllowPhone(phone, description string) (wasPending bool, err error) {
-	err = r.db.QueryRow(`
-		WITH pending AS (DELETE FROM unauthorized_attempts WHERE phone_number = $1::text RETURNING id),
-		     added AS (INSERT INTO allowed_phones (phone_number, description) VALUES ($1::text, $2)
-		               ON CONFLICT (phone_number) DO UPDATE SET description = COALESCE(NULLIF(EXCLUDED.description, ''), allowed_phones.description))
-		SELECT EXISTS(SELECT 1 FROM pending)
-	`, phone, description).Scan(&wasPending)
-	return wasPending, err
-}
-
 // DeletePhone remove o telefone e, junto (ON DELETE CASCADE), as mídias dele.
 func (r *Repository) DeletePhone(id int) error {
 	// O SELECT enxerga o snapshot anterior ao DELETE; o cascade roda ao fim do statement.
@@ -87,6 +76,16 @@ func (r *Repository) SaveAttempt(phone, name string) (first bool, err error) {
 		RETURNING NOT EXISTS (SELECT 1 FROM prev)
 	`, phone, name).Scan(&first)
 	return first, err
+}
+
+// AllowAttempt libera o contato e devolve o telefone dele, ou vazio se já não estava na fila.
+func (r *Repository) AllowAttempt(id int) (phone string, err error) {
+	err = r.db.QueryRow(`
+		WITH attempt AS (DELETE FROM unauthorized_attempts WHERE id = $1 RETURNING phone_number, push_name),
+		     allowed AS (INSERT INTO allowed_phones (phone_number, description) SELECT * FROM attempt ON CONFLICT DO NOTHING)
+		SELECT COALESCE((SELECT phone_number FROM attempt), '')
+	`, id).Scan(&phone)
+	return phone, err
 }
 
 func (r *Repository) IgnoreAttempt(id int) error {
