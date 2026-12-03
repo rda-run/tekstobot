@@ -75,7 +75,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid TRANSCRIBER_BACKEND value %q (supported: local, cloudflare)", backend)
 	}
 
-	if env("OIDC_ENABLED", "false") == "true" {
+	// Valor inválido impede a partida: ignorá-lo deixaria o painel aberto.
+	oidcEnabled, err := strconv.ParseBool(env("OIDC_ENABLED", "false"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid OIDC_ENABLED: %w", err)
+	}
+	if oidcEnabled {
 		cfg.OIDC = &auth.Config{
 			IssuerURL:    env("OIDC_ISSUER_URL", ""),
 			ClientID:     env("OIDC_CLIENT_ID", ""),
