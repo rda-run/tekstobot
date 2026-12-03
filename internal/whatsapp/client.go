@@ -2,7 +2,6 @@ package whatsapp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -129,9 +128,15 @@ func (c *Client) ResetSession() error {
 	c.QRCode = ""
 	c.QRLock.Unlock()
 
-	// Sessão já encerrada (ex.: logout remoto): não há o que desfazer.
-	if err := c.WAClient.Logout(context.Background()); err != nil && !errors.Is(err, whatsmeow.ErrNotLoggedIn) {
-		return err
+	if c.WAClient.Store.ID == nil {
+		return nil
+	}
+	ctx := context.Background()
+	// Sem conexão o WhatsApp não fica sabendo, mas a sessão local precisa sair mesmo assim.
+	if err := c.WAClient.Logout(ctx); err != nil {
+		log.Printf("Failed to log out from WhatsApp, clearing the local session only: %v", err)
+		c.WAClient.Disconnect()
+		return c.WAClient.Store.Delete(ctx)
 	}
 	return nil
 }
