@@ -2,8 +2,6 @@ name: "tekstobot"
 arch: "amd64"
 platform: "linux"
 version: "${VERSION}"
-section: "default"
-priority: "extra"
 maintainer: "Rodrigo Avila <me@rda.run>"
 description: "TekstoBot - Smart audio transcription servant for WhatsApp via Whisper (STT)."
 vendor: "Rodrigo de Avila"
@@ -41,9 +39,6 @@ contents:
     type: "file"
     file_info:
       mode: 0755
-
-  # Persistent data directories setup (as empty files/dirs is tricky in nfpm, 
-  # but we can ensure they are there via postinstall)
 
 scripts:
   postinstall: "scripts/postinstall.sh"

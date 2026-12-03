@@ -12,8 +12,8 @@ for local Whisper servers and Cloudflare Workers AI.
   history, and monitor connection status.
 - **Whitelist:** Only authorized numbers in the database can interact with the
   bot.
-- **Asynchronous Processing:** Uses goroutines and worker pools to ensure the
-  bot remains responsive.
+- **Asynchronous Processing:** Each audio is transcribed in its own goroutine, so
+  the bot remains responsive.
 
 ## 🛠️ Tech Stack
 
@@ -29,12 +29,11 @@ for local Whisper servers and Cloudflare Workers AI.
 
 ## 📋 Prerequisites
 
-1. **Go 1.21+** installed.
+1. **Go** installed (minimum version in `go.mod`).
 2. **PostgreSQL** running locally.
 3. **Podman** (or Docker) for local Whisper server mode.
-4. **Node.js 20+** and npm, to build the web UI (build time only; the binary
+4. **Node.js 22.12+** and npm, to build the web UI (build time only; the binary
    embeds the result).
-4. **psql** (PostgreSQL client) to run migrations via Makefile.
 5. For Cloudflare mode: Cloudflare account with Workers AI enabled, account ID,
    and API token.
 
@@ -79,12 +78,6 @@ Podman using CDI mapping:
    # Edit the .env file with your database credentials
    ```
 
-3. Install dependencies:
-
-   ```bash
-   go mod tidy
-   ```
-
 ### Transcription backend configuration
 
 TekstoBot supports two transcription backends:
@@ -117,8 +110,8 @@ When Cloudflare backend is selected, `CLOUDFLARE_ACCOUNT_ID` and
 ### Authentication (OIDC)
 
 TekstoBot supports OpenID Connect (OIDC) to protect the administrative dashboard.
-This is disabled by default (`OIDC_ENABLED=false`). When enabled, all dashboard
-routes and media files require a valid session.
+This is disabled by default (`OIDC_ENABLED=false`). When enabled, all data
+and media files require a valid session.
 
 #### Configuration variables
 
@@ -170,21 +163,10 @@ The project uses a `Makefile` to simplify common commands:
 
 ## 📖 Makefile Commands
 
-Run `make` to see the list of available commands:
+Run `make` to see the list of available commands.
 
-- `make web`: Build the web UI into `web/dist` (done automatically by `build`,
-  `run` and `release`). To work on the UI with live reload, also run
-  `cd web && npm run dev` and open `http://localhost:5173`.
-- `make build`: Build the binary.
-- `make release`: Build the optimized binary for production.
-- `make package`: Generate the RPM package using nfpm.
-- `make run`: Run the project locally.
-- `make whisper`: Start the Whisper container via Podman.
-- `make whisper-stop`: Stop and remove the Whisper container.
-- `make migrate-up`: Apply the SQL files manually via `psql`. Not needed (and
-  not compatible) with the automatic migrations the bot runs on startup.
-- `make migrate-down`: Rollback all migrations via `psql`.
-- `make check`: Run build and import checks.
+To work on the UI with live reload, keep `make run` going, run
+`cd web && npm run dev` and open `http://localhost:5173`.
 
 ## Cloudflare backend notes
 
@@ -219,8 +201,8 @@ Always verify the latest values in Cloudflare docs:
 ## 📦 Production Deployment (RPM + Quadlets)
 
 For production environments on AlmaLinux/RHEL, TekstoBot can be installed as an
-RPM package that automatically manages the Whisper and Bot containers via
-**Podman Quadlets** and **systemd**.
+RPM package that runs the bot as a **systemd** service and the local Whisper as a
+**Podman Quadlet**.
 
 ### 1. Requirements for Building the Package
 
@@ -238,7 +220,7 @@ go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 make package
 
 # Install the generated package
-sudo dnf install ./tekstobot.rpm
+sudo dnf install ./tekstobot-*.rpm
 ```
 
 ### 3. Automatic GPU Configuration
@@ -267,7 +249,7 @@ sudo systemctl enable --now tekstobot
 sudo journalctl -u tekstobot -f
 ```
 
-- **`TRANSCRIBER_BACKEND=local`:** the Podman Whisper service is started before the bot.
+- **`TRANSCRIBER_BACKEND=local`:** the Podman Whisper service is started along with the bot.
 - **`TRANSCRIBER_BACKEND=cloudflare`:** the local Whisper service is stopped and not
   used; configure Cloudflare credentials in the same file.
 

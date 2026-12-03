@@ -8,6 +8,3 @@ PodmanArgs=--security-opt=label=disable
 
 [Service]
 Restart=always
-
-[Install]
-WantedBy=multi-user.target
