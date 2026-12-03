@@ -48,7 +48,7 @@ func (s *Server) routes() http.Handler {
 	api.Handle("GET /api/phones", endpoint(s.listPhones))
 	api.Handle("POST /api/phones", endpoint(s.allowPhone))
 	api.Handle("DELETE /api/phones/{id}", byID(s.Repo.DeletePhone))
-	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.DeleteAttempt))
+	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.IgnoreAttempt))
 	api.Handle("GET /api/media", endpoint(s.listMedia))
 	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
 	api.HandleFunc("GET /api/media/{id}/file", s.mediaFile)

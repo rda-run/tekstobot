@@ -70,27 +70,27 @@ type Attempt struct {
 
 func (r *Repository) ListAttempts() ([]Attempt, error) {
 	return list(r.db, func(a *Attempt) []any { return []any{&a.ID, &a.PhoneNumber, &a.PushName, &a.LastAttempt} },
-		"SELECT id, phone_number, COALESCE(push_name, ''), last_attempt FROM unauthorized_attempts ORDER BY last_attempt DESC")
+		"SELECT id, phone_number, COALESCE(push_name, ''), last_attempt FROM unauthorized_attempts WHERE NOT ignored ORDER BY last_attempt DESC")
 }
 
-// SaveAttempt registra a tentativa e informa se é preciso notificar
-// (primeira tentativa, ou última há mais de 1 hora). Um único statement atômico,
-// usando apenas o relógio do banco.
-func (r *Repository) SaveAttempt(phone, name string) (notify bool, err error) {
+// SaveAttempt põe o contato na fila de pendentes e informa se é a primeira tentativa dele.
+func (r *Repository) SaveAttempt(phone, name string) (first bool, err error) {
+	// prev enxerga o snapshot anterior ao INSERT.
 	err = r.db.QueryRow(`
-		WITH prev AS (SELECT last_attempt FROM unauthorized_attempts WHERE phone_number = $1)
+		WITH prev AS (SELECT 1 FROM unauthorized_attempts WHERE phone_number = $1)
 		INSERT INTO unauthorized_attempts (phone_number, push_name, last_attempt)
 		VALUES ($1, $2, NOW())
 		ON CONFLICT (phone_number) DO UPDATE SET
 			push_name = EXCLUDED.push_name,
-			last_attempt = EXCLUDED.last_attempt
-		RETURNING COALESCE((SELECT last_attempt < NOW() - INTERVAL '1 hour' FROM prev), TRUE)
-	`, phone, name).Scan(&notify)
-	return notify, err
+			last_attempt = EXCLUDED.last_attempt,
+			ignored = FALSE
+		RETURNING NOT EXISTS (SELECT 1 FROM prev)
+	`, phone, name).Scan(&first)
+	return first, err
 }
 
-func (r *Repository) DeleteAttempt(id int) error {
-	_, err := r.db.Exec("DELETE FROM unauthorized_attempts WHERE id = $1", id)
+func (r *Repository) IgnoreAttempt(id int) error {
+	_, err := r.db.Exec("UPDATE unauthorized_attempts SET ignored = TRUE WHERE id = $1", id)
 	return err
 }
 

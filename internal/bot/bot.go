@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	introduction  = "Olá! O seu acesso está pendente e será autorizado pela nossa equipe em breve."
+	introduction = "Olá! Eu sou o TekstoBot 🤖, um robô que transforma mensagens de áudio em texto aqui no WhatsApp.\n\n" +
+		"O seu acesso será autorizado por um administrador em breve."
 	accessGranted = "Seu acesso no TekstoBot foi autorizado! 🎉\nPor favor, reenvie o seu áudio ou mensagem para que eu possa processar."
 )
 
@@ -57,11 +58,11 @@ func (b *Bot) handle(msg *whatsapp.Message) {
 func (b *Bot) requestAccess(msg *whatsapp.Message) {
 	phone, name := msg.Phone(), msg.Name()
 	log.Printf("Message from phone without access: %s (%s)", phone, name)
-	notify, err := b.repo.SaveAttempt(phone, name)
+	first, err := b.repo.SaveAttempt(phone, name)
 	if err != nil {
 		log.Printf("Failed to save access attempt: %v", err)
 	}
-	if !notify {
+	if !first {
 		return
 	}
 	go msg.Reply(introduction)
