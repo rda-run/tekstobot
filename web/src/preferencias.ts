@@ -4,7 +4,6 @@ import { useSyncExternalStore } from "react";
 export type Theme = "light" | "dark";
 
 const KEY = "tekstobot-theme";
-const BAR_COLOR: Record<Theme, string> = { light: "#F7FAFB", dark: "#0B0F13" };
 
 const system = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
@@ -31,10 +30,7 @@ function apply() {
   // O Kumo troca de tema pelo atributo data-mode.
   html.dataset.mode = theme;
   html.style.colorScheme = theme;
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.setAttribute("content", BAR_COLOR[theme]);
-    m.removeAttribute("media");
-  });
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = getComputedStyle(document.body).backgroundColor;
   listeners.forEach((f) => f());
 }
 
