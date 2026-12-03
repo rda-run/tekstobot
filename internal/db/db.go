@@ -1,4 +1,4 @@
-// Package db guarda os dados do bot: esquema, consultas e os arquivos de áudio.
+// Package db guarda os dados do bot: esquema e consultas.
 package db
 
 import (

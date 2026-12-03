@@ -47,5 +47,5 @@ whisper-cpu: ## Boot Whisper container in CPU mode
 whisper-stop: ## Destroy Whisper container
 	@podman stop faster-whisper-server && podman rm faster-whisper-server
 
-clean: ## Remove bin directory and media data
-	@rm -rf bin/tekstobot data/media
+clean: ## Remove the built binary
+	@rm -f bin/tekstobot

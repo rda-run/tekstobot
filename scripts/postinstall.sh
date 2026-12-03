@@ -12,7 +12,7 @@ echo "Configuring Whisper for $WHISPER..."
 install -D -m 644 "$TEMPLATE_DIR/whisper-$WHISPER.container" "$QUADLET_DIR/whisper.container"
 
 mkdir -p /var/lib/tekstobot/whisper/cache
-# Os áudios dos usuários ficam aqui: só root (serviço e container) precisa entrar.
+# Versões antigas guardavam áudios de usuários aqui: só root (serviço e container) precisa entrar.
 chmod 750 /var/lib/tekstobot
 
 systemctl daemon-reload

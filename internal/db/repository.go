@@ -2,10 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"errors"
-	"io/fs"
-	"log"
-	"os"
 	"time"
 )
 
@@ -37,11 +33,8 @@ func (r *Repository) IsPhoneAllowed(phone string) (allowed bool, err error) {
 
 // DeletePhone remove o telefone e, junto (ON DELETE CASCADE), as mídias dele.
 func (r *Repository) DeletePhone(id int) error {
-	// O SELECT enxerga o snapshot anterior ao DELETE; o cascade roda ao fim do statement.
-	return r.deleteWithFiles(`
-		WITH del AS (DELETE FROM allowed_phones WHERE id = $1 RETURNING phone_number)
-		SELECT pm.file_path FROM processed_media pm JOIN del ON pm.sender_phone = del.phone_number
-	`, id)
+	_, err := r.db.Exec("DELETE FROM allowed_phones WHERE id = $1", id)
+	return err
 }
 
 // ---------- Tentativas de telefones não liberados ----------
@@ -165,18 +158,7 @@ func (r *Repository) FailStalePending() error {
 }
 
 func (r *Repository) DeleteMedia(id int) error {
-	return r.deleteWithFiles("DELETE FROM processed_media WHERE id = $1 RETURNING file_path", id)
-}
-
-// deleteWithFiles executa um DELETE que devolve os file_path das mídias apagadas e remove
-// os arquivos. Só registros antigos têm arquivo.
-func (r *Repository) deleteWithFiles(query string, id int) error {
-	files, err := list(r.db, func(f *string) []any { return []any{f} }, query, id)
-	for _, f := range files {
-		if err := os.Remove(f); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("Failed to remove media file: %v", err)
-		}
-	}
+	_, err := r.db.Exec("DELETE FROM processed_media WHERE id = $1", id)
 	return err
 }
 

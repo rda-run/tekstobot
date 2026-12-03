@@ -33,6 +33,9 @@ func (b *Bot) Start() error {
 	if err := b.repo.FailStalePending(); err != nil {
 		log.Printf("Failed to clean stale pending media: %v", err)
 	}
+	if err := b.repo.EraseOldContent(); err != nil {
+		log.Printf("Failed to erase old audio and text, will retry on the next start: %v", err)
+	}
 	return b.wa.Start(b.handle)
 }
 
