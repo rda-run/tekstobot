@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type Repository struct {
@@ -157,8 +159,8 @@ func (r *Repository) FailStalePending() error {
 	return err
 }
 
-func (r *Repository) DeleteMedia(id int) error {
-	_, err := r.db.Exec("DELETE FROM processed_media WHERE id = $1", id)
+func (r *Repository) DeleteMedia(ids []int) error {
+	_, err := r.db.Exec("DELETE FROM processed_media WHERE id = ANY($1)", pq.Array(ids))
 	return err
 }
 

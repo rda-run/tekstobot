@@ -4,6 +4,7 @@ package ui
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -48,7 +49,7 @@ func (s *Server) routes() http.Handler {
 	api.Handle("POST /api/attempts/{id}/allow", byID(s.Bot.Allow))
 	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.IgnoreAttempt))
 	api.Handle("GET /api/media", endpoint(s.listMedia))
-	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
+	api.Handle("POST /api/media/delete", endpoint(s.deleteMedia))
 
 	protected := http.NewCrossOriginProtection().Handler(api)
 	if s.Auth != nil {
@@ -139,4 +140,12 @@ func (s *Server) listPhones(*http.Request) (any, error) {
 
 func (s *Server) listMedia(*http.Request) (any, error) {
 	return s.Repo.ListMedia()
+}
+
+func (s *Server) deleteMedia(r *http.Request) (any, error) {
+	var ids []int
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&ids); err != nil {
+		return nil, errBadRequest
+	}
+	return nil, s.Repo.DeleteMedia(ids)
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Dialog, Loader, Select } from "@cloudflare/kumo";
+import { Badge, Button, Checkbox, Dialog, Loader, Select } from "@cloudflare/kumo";
 import {
   CheckIcon,
   MoonIcon,
@@ -28,6 +28,7 @@ export function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [media, setMedia] = useState<Media[] | null>(null);
   const [filter, setFilter] = useState(ALL);
+  const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
   const [access, setAccess] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
@@ -70,6 +71,10 @@ export function App() {
   const senders = new Map(media?.map((m) => [m.senderPhone, m.senderName || m.senderPhone]));
   const filterItems = Object.fromEntries([[ALL, "All users"], ...[...senders].sort((a, b) => a[1].localeCompare(b[1]))]);
   const shown = media?.filter((m) => filter === ALL || m.senderPhone === filter);
+  // Só conta o que está à vista: trocar o filtro não pode apagar registros escondidos.
+  const selected = shown?.filter((m) => checked.has(m.id)).map((m) => m.id) ?? [];
+  const allSelected = selected.length > 0 && selected.length === shown?.length;
+  const deleteMedia = (ids: number[]) => api.deleteMedia(ids).then(load).catch(showError);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -77,7 +82,21 @@ export function App() {
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-8 pb-16 sm:px-8">
         <section aria-labelledby="t-history" className="overflow-hidden rounded-md border border-kumo-hairline bg-kumo-base">
           <div className="flex min-h-14 flex-wrap items-center gap-3 border-b border-kumo-tint py-2 pr-3 pl-5">
+            {shown && shown.length > 0 && (
+              <Checkbox
+                aria-label="Select all records"
+                checked={allSelected}
+                indeterminate={selected.length > 0 && !allSelected}
+                onCheckedChange={() => setChecked(new Set(allSelected ? [] : shown.map((m) => m.id)))}
+              />
+            )}
             <h1 id="t-history" className="rotulo !text-xs">Processing history</h1>
+            {selected.length > 0 && (
+              <div className="flex items-center gap-1 font-mono text-xs text-kumo-subtle">
+                {selected.length} selected
+                <DeleteButton label="Delete selected records permanently" onDelete={() => deleteMedia(selected)} />
+              </div>
+            )}
             <div className="ml-auto w-full sm:w-[220px]">
               <Select aria-label="Filter by user" className="w-full" value={filter} onValueChange={(v) => setFilter(v ?? ALL)} items={filterItems} />
             </div>
@@ -94,7 +113,13 @@ export function App() {
           ) : (
             <ul className="m-0 list-none p-0">
               {shown.map((m) => (
-                <MediaRow key={m.id} media={m} onDelete={() => api.deleteMedia(m.id).then(load).catch(showError)} />
+                <MediaRow
+                  key={m.id}
+                  media={m}
+                  checked={checked.has(m.id)}
+                  onCheck={(on) => setChecked(new Set(on ? [...checked, m.id] : [...checked].filter((id) => id !== m.id)))}
+                  onDelete={() => deleteMedia([m.id])}
+                />
               ))}
             </ul>
           )}
@@ -218,9 +243,12 @@ function details(m: Media) {
     .join(" · ");
 }
 
-function MediaRow({ media: m, onDelete }: { media: Media; onDelete: () => void }) {
+type MediaRowProps = { media: Media; checked: boolean; onCheck: (on: boolean) => void; onDelete: () => void };
+
+function MediaRow({ media: m, checked, onCheck, onDelete }: MediaRowProps) {
   return (
-    <li className="flex items-center gap-2 border-b border-kumo-tint py-3 pr-2 pl-5 last:border-b-0">
+    <li className="flex items-center gap-3 border-b border-kumo-tint py-3 pr-2 pl-5 last:border-b-0">
+      <Checkbox aria-label={`Select record from ${m.senderName || m.senderPhone}, ${when(m.createdAt)}`} checked={checked} onCheckedChange={onCheck} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-xs text-kumo-subtle">
         <span className="flex items-center gap-2">
           <Badge variant="neutral">{m.mediaType}</Badge>

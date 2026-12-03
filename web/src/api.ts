@@ -30,8 +30,8 @@ export function whenUnauthorized(fn: () => void) {
   onUnauthorized = fn;
 }
 
-async function req<T>(method: string, path: string): Promise<T> {
-  const resp = await fetch(path, { method });
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await fetch(path, { method, body: JSON.stringify(body) });
   if (resp.status === 401) {
     // A tela de login assume; a promessa fica pendente para ninguém mostrar aviso de erro.
     onUnauthorized();
@@ -49,7 +49,7 @@ export const api = {
   phones: () => req<Phone[]>("GET", "/api/phones"),
   deletePhone: (id: number) => req<void>("DELETE", `/api/phones/${id}`),
   media: () => req<Media[]>("GET", "/api/media"),
-  deleteMedia: (id: number) => req<void>("DELETE", `/api/media/${id}`),
+  deleteMedia: (ids: number[]) => req<void>("POST", "/api/media/delete", ids),
   allowAttempt: (id: number) => req<void>("POST", `/api/attempts/${id}/allow`),
   ignoreAttempt: (id: number) => req<void>("DELETE", `/api/attempts/${id}`),
 };
