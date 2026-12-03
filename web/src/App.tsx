@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Dialog, Input, Loader, Select } from "@cloudflare/kumo";
 import {
   CaretDownIcon,
@@ -13,11 +13,11 @@ import {
   WarningIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { api, whenUnauthorized, type Info, type Media, type MediaUser, type Phone, type Status } from "./api";
+import { api, whenUnauthorized, type Info, type Media, type Phone, type Status } from "./api";
 import { showError } from "./avisos";
 import { useTheme } from "./preferencias";
 
-const ALL = "all"; // valor do Select para "todos os usuários"
+const ALL = "all"; // valor do filtro para todos os usuários
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", {
@@ -30,28 +30,20 @@ export function App() {
   const [info, setInfo] = useState<Info | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [media, setMedia] = useState<Media[] | null>(null);
-  const [users, setUsers] = useState<MediaUser[]>([]);
   const [filter, setFilter] = useState(ALL);
   const [access, setAccess] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
-  const [tick, setTick] = useState(0); // muda a cada consulta, para o QR não ficar em cache
 
-  const loadStatus = useCallback(
-    () =>
-      api.status().then((s) => {
-        setStatus(s);
-        setTick(Date.now());
-      }),
-    [],
-  );
-  const loadMedia = useCallback(
-    () =>
-      api.media(filter === ALL ? "" : filter).then((m) => {
-        setMedia(m.items);
-        setUsers(m.users);
-      }),
-    [filter],
-  );
+  // O histórico é grande para baixar a cada consulta: só quando a revisão muda.
+  const revision = useRef("");
+  const load = async () => {
+    const s = await api.status();
+    setStatus(s);
+    if (s.mediaRevision !== revision.current) {
+      setMedia(await api.media());
+      revision.current = s.mediaRevision;
+    }
+  };
 
   useEffect(() => {
     whenUnauthorized(() => setSignedOut(true));
@@ -60,23 +52,12 @@ export function App() {
 
   const ready = info !== null && !info.migrationError && !signedOut;
   useEffect(() => {
-    if (ready) loadMedia().catch(showError);
-  }, [ready, loadMedia]);
-
-  // A cada 5s: estado do WhatsApp sempre; mídias só enquanto houver transcrição pendente.
-  // Falhas aqui ficam caladas: um aviso de erro a cada 5s não ajudaria ninguém.
-  const pending = useRef(false);
-  pending.current = media?.some((m) => m.status === "pending") ?? false;
-  useEffect(() => {
     if (!ready) return;
-    const poll = () => {
-      loadStatus().catch(() => {});
-      if (pending.current) loadMedia().catch(() => {});
-    };
-    poll();
-    const id = setInterval(poll, 5000);
+    load().catch(showError);
+    // Falhas aqui ficam caladas: um aviso de erro a cada 5s não ajudaria ninguém.
+    const id = setInterval(() => load().catch(() => {}), 5000);
     return () => clearInterval(id);
-  }, [ready, loadStatus, loadMedia]);
+  }, [ready]);
 
   // Com info já carregado, o 401 veio no meio do uso: a sessão expirou.
   if (signedOut) return <Login expired={info !== null} />;
@@ -89,9 +70,14 @@ export function App() {
   }
   if (info.migrationError) return <Maintenance info={info} />;
 
-  const reload = () => Promise.all([loadStatus(), loadMedia()]).catch(showError);
-  const filterItems: Record<string, string> = { [ALL]: "All users" };
-  for (const u of users) filterItems[u.phoneNumber] = u.name || u.phoneNumber;
+  // Os nomes no histórico vêm dos telefones liberados, que não contam na revisão.
+  const reload = () => {
+    revision.current = "";
+    load().catch(showError);
+  };
+  const senders = new Map(media?.map((m) => [m.senderPhone, m.senderName || m.senderPhone]));
+  const filterItems = Object.fromEntries([[ALL, "All users"], ...[...senders].sort((a, b) => a[1].localeCompare(b[1]))]);
+  const shown = media?.filter((m) => filter === ALL || m.senderPhone === filter);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -104,26 +90,26 @@ export function App() {
               <Select aria-label="Filter by user" className="w-full" value={filter} onValueChange={(v) => setFilter(v ?? ALL)} items={filterItems} />
             </div>
           </div>
-          {media === null ? (
+          {!shown ? (
             <div className="flex justify-center py-12">
               <Loader size={24} />
             </div>
-          ) : media.length === 0 ? (
+          ) : shown.length === 0 ? (
             <div className="px-5 py-12 text-center">
               <p className="m-0 font-mono text-sm font-bold text-[var(--teksto-ink)]">No media</p>
               <p className="m-0 mt-1 text-sm text-kumo-subtle">Processed media will automatically appear here.</p>
             </div>
           ) : (
             <ul className="m-0 list-none p-0">
-              {media.map((m) => (
-                <MediaRow key={m.id} media={m} onDelete={() => api.deleteMedia(m.id).then(loadMedia).catch(showError)} />
+              {shown.map((m) => (
+                <MediaRow key={m.id} media={m} onDelete={() => api.deleteMedia(m.id).then(load).catch(showError)} />
               ))}
             </ul>
           )}
         </section>
       </main>
       {access && status && <AccessDialog status={status} onClose={() => setAccess(false)} onChange={reload} />}
-      {status && !status.connected && <PairingDialog hasQR={status.hasQR} tick={tick} onReset={loadStatus} />}
+      {status && !status.connected && <PairingDialog qr={status.qr} onReset={load} />}
     </div>
   );
 }
@@ -237,7 +223,7 @@ function MediaRow({ media: m, onDelete }: { media: Media; onDelete: () => void }
         >
           <span className="flex items-center gap-2">
             <Badge variant="neutral">{m.mediaType}</Badge>
-            <Badge variant={STATUS_BADGE[m.status] ?? "neutral"}>{m.status}</Badge>
+            <Badge variant={STATUS_BADGE[m.status]}>{m.status}</Badge>
           </span>
           <span className="truncate font-mono text-xs text-kumo-subtle">
             {m.senderName || m.senderPhone} · {when(m.createdAt)}
@@ -248,7 +234,7 @@ function MediaRow({ media: m, onDelete }: { media: Media; onDelete: () => void }
       </div>
       {open && (
         <div className="flex flex-col gap-3 border-t border-kumo-tint bg-kumo-canvas px-5 py-4">
-          {m.mediaType === "audio" && <audio controls preload="none" src={"/" + m.filePath} className="h-10 w-full" />}
+          {m.mediaType === "audio" && <audio controls preload="none" src={api.mediaFile(m.id)} className="h-10 w-full" />}
           {m.status === "pending" ? (
             <p className="m-0 flex items-center gap-2 font-mono text-sm text-kumo-subtle">
               <Loader size={16} /> Awaiting transcription...
@@ -268,12 +254,11 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
   const [phones, setPhones] = useState<Phone[]>([]);
   const [phone, setPhone] = useState("");
   const [description, setDescription] = useState("");
-  const loadPhones = useCallback(() => api.phones().then(setPhones, showError), []);
+  const loadPhones = () => api.phones().then(setPhones, showError);
   useEffect(() => {
     loadPhones();
-  }, [loadPhones]);
+  }, []);
 
-  // Toda alteração de acesso muda também a fila de pendentes e os nomes no histórico.
   const run = (action: Promise<void>) =>
     action.then(() => {
       loadPhones();
@@ -282,10 +267,12 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
 
   function add(e: React.FormEvent) {
     e.preventDefault();
-    run(api.addPhone(phone, description)).then(() => {
-      setPhone("");
-      setDescription("");
-    });
+    run(
+      api.allowPhone(phone, description).then(() => {
+        setPhone("");
+        setDescription("");
+      }),
+    );
   }
 
   return (
@@ -310,10 +297,10 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
                         {a.pushName || "Unknown"} · {when(a.lastAttempt)}
                       </span>
                     </div>
-                    <Button size="sm" variant="primary" icon={CheckIcon} onClick={() => run(api.authorize(a.phoneNumber, a.pushName))}>
+                    <Button size="sm" variant="primary" icon={CheckIcon} onClick={() => run(api.allowPhone(a.phoneNumber, a.pushName))}>
                       Authorize
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => run(api.ignoreAttempt(a.phoneNumber))}>
+                    <Button size="sm" variant="outline" onClick={() => run(api.ignoreAttempt(a.id))}>
                       Ignore
                     </Button>
                   </li>
@@ -356,7 +343,7 @@ function AccessDialog({ status, onClose, onChange }: { status: Status; onClose: 
 }
 
 // Sem conexão com o WhatsApp não há o que fazer no painel: o diálogo não fecha.
-function PairingDialog({ hasQR, tick, onReset }: { hasQR: boolean; tick: number; onReset: () => Promise<void> }) {
+function PairingDialog({ qr, onReset }: { qr: string | null; onReset: () => Promise<void> }) {
   const [resetting, setResetting] = useState(false);
   async function reset() {
     setResetting(true);
@@ -372,10 +359,10 @@ function PairingDialog({ hasQR, tick, onReset }: { hasQR: boolean; tick: number;
   return (
     <Dialog.Root open>
       <Dialog size="base" className="flex flex-col items-center gap-4 p-6 text-center outline-none">
-        <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">{hasQR ? "WhatsApp pairing" : "WhatsApp disconnected"}</Dialog.Title>
-        {hasQR ? (
+        <Dialog.Title className="font-mono text-lg font-bold text-[var(--teksto-ink)]">{qr ? "WhatsApp pairing" : "WhatsApp disconnected"}</Dialog.Title>
+        {qr ? (
           <>
-            <img src={`/qr.png?v=${tick}`} alt="QR code" width={256} height={256} className="rounded border border-kumo-hairline" />
+            <img src={`data:image/png;base64,${qr}`} alt="QR code" width={256} height={256} className="rounded border border-kumo-hairline" />
             <Dialog.Description className="text-sm text-kumo-subtle">Scan the QR code with WhatsApp on your phone to connect the bot.</Dialog.Description>
           </>
         ) : (

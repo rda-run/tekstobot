@@ -1,10 +1,12 @@
+// Package ui serve a interface (web/) e a API JSON que ela usa.
 package ui
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
 	"time"
@@ -12,74 +14,19 @@ import (
 	"github.com/skip2/go-qrcode"
 
 	"tekstobot/internal/auth"
+	"tekstobot/internal/bot"
 	"tekstobot/internal/db"
 	"tekstobot/internal/whatsapp"
 	"tekstobot/web"
 )
 
-var nonDigits = regexp.MustCompile(`\D`)
-
 type Server struct {
 	Repo           *db.Repository
 	WA             *whatsapp.Client
+	Bot            *bot.Bot
+	Auth           *auth.Auth // nil quando o painel é aberto
 	Version        string
-	MigrationError string
-	Auth           *auth.Auth // nil when OIDC is disabled
-}
-
-func NewServer(repo *db.Repository, wa *whatsapp.Client, version string, migrationError string, authHandler *auth.Auth) *Server {
-	return &Server{
-		Repo:           repo,
-		WA:             wa,
-		Version:        version,
-		MigrationError: migrationError,
-		Auth:           authHandler,
-	}
-}
-
-// routes monta todas as rotas. Fica separado de Start para o teste pegar conflitos
-// de padrão, que o ServeMux só acusa (com panic) na hora do registro.
-func (s *Server) routes() *http.ServeMux {
-	mux := http.NewServeMux()
-
-	// protect wraps a handler with auth middleware when OIDC is enabled.
-	protect := func(handler http.HandlerFunc) http.HandlerFunc {
-		if s.Auth != nil {
-			return s.Auth.RequireAuth(handler)
-		}
-		return handler
-	}
-
-	// Auth routes (always public). Precisam do método: sem ele conflitam com "GET /".
-	if s.Auth != nil {
-		mux.HandleFunc("GET /auth/login", s.Auth.HandleLogin)
-		mux.HandleFunc("GET /auth/callback", s.Auth.HandleCallback)
-		mux.HandleFunc("GET /auth/logout", s.Auth.HandleLogout)
-	}
-
-	// API JSON usada pela interface (web/). Tudo que altera estado exige POST/DELETE: o cookie
-	// de sessão é SameSite=Lax, então um link GET em outro site conseguiria, por exemplo,
-	// autorizar um número.
-	mux.HandleFunc("GET /api/info", protect(s.handleInfo))
-	mux.HandleFunc("GET /api/status", protect(s.handleStatus))
-	mux.HandleFunc("POST /api/whatsapp/reset", protect(s.handleWhatsAppReset))
-	mux.HandleFunc("GET /qr.png", protect(s.handleQR))
-	mux.HandleFunc("GET /api/phones", protect(s.handlePhones))
-	mux.HandleFunc("POST /api/phones", protect(s.handleAddPhone))
-	mux.HandleFunc("DELETE /api/phones/{id}", protect(s.handleDeletePhone))
-	mux.HandleFunc("GET /api/media", protect(s.handleMedia))
-	mux.HandleFunc("DELETE /api/media/{id}", protect(s.handleDeleteMedia))
-	mux.HandleFunc("POST /api/unauthorized/authorize", protect(s.handleAuthorizeUnauthorized))
-	mux.HandleFunc("DELETE /api/unauthorized/{phone}", protect(s.handleDeleteUnauthorized))
-
-	// Media file server (protected when OIDC is enabled)
-	mediaFS := http.StripPrefix("/data/media/", http.FileServer(http.Dir("data/media")))
-	mux.HandleFunc("GET /data/media/", protect(mediaFS.ServeHTTP))
-
-	// Interface (build do Vite embutido no binário). É pública: sem sessão, a API
-	// responde 401 e a interface mostra a tela de login.
-	mux.Handle("GET /", http.FileServerFS(web.Files()))
-	return mux
+	MigrationError string // se preenchido, a interface só mostra a tela de manutenção
 }
 
 func (s *Server) Start(port string) error {
@@ -92,136 +39,133 @@ func (s *Server) Start(port string) error {
 	return srv.ListenAndServe()
 }
 
-// writeJSON responde com v em JSON, registrando falhas no log.
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	logErr("write json", json.NewEncoder(w).Encode(v))
+func (s *Server) routes() http.Handler {
+	// Tudo que altera estado exige POST/DELETE: o cookie de sessão é SameSite=Lax, então
+	// um link GET em outro site conseguiria, por exemplo, autorizar um número.
+	api := http.NewServeMux()
+	api.Handle("GET /api/info", endpoint(s.info))
+	api.Handle("GET /api/status", endpoint(s.status))
+	api.Handle("POST /api/whatsapp/reset", endpoint(s.resetWhatsApp))
+	api.Handle("GET /api/phones", endpoint(s.listPhones))
+	api.Handle("POST /api/phones", endpoint(s.allowPhone))
+	api.Handle("DELETE /api/phones/{id}", byID(s.Repo.DeletePhone))
+	api.Handle("DELETE /api/attempts/{id}", byID(s.Repo.DeleteAttempt))
+	api.Handle("GET /api/media", endpoint(s.listMedia))
+	api.Handle("DELETE /api/media/{id}", byID(s.Repo.DeleteMedia))
+	api.HandleFunc("GET /api/media/{id}/file", s.mediaFile)
+
+	var protected http.Handler = api
+	if s.Auth != nil {
+		protected = s.Auth.Require(protected)
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/api/", protected)
+	// A interface é pública: sem sessão, a API responde 401 e ela mostra a tela de login.
+	mux.Handle("/", http.FileServerFS(web.Files()))
+	if s.Auth != nil {
+		s.Auth.Register(mux)
+	}
+	return mux
 }
 
-// list troca nil por lista vazia: no JSON, nil viraria null e a interface espera [].
-func list[T any](v []T) []T {
-	if v == nil {
-		return []T{}
+var errBadRequest = errors.New("invalid request")
+
+// endpoint responde com o valor devolvido em JSON (nil: sem conteúdo) ou com o erro,
+// que a interface mostra ao usuário.
+func endpoint(handle func(*http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		v, err := handle(r)
+		switch {
+		case errors.Is(err, errBadRequest):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case err != nil:
+			log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		case v == nil:
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(v)
+		}
 	}
-	return v
 }
 
-// logErr registra erros que a UI não tem como exibir, em vez de engoli-los.
-func logErr(action string, err error) {
-	if err != nil {
-		log.Printf("UI: %s: %v", action, err)
-	}
+func byID(action func(id int) error) http.HandlerFunc {
+	return endpoint(func(r *http.Request) (any, error) {
+		id, err := strconv.Atoi(r.PathValue("id"))
+		if err != nil {
+			return nil, errBadRequest
+		}
+		return nil, action(id)
+	})
 }
 
-func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
-	var userName string
-	if session := auth.SessionFromContext(r.Context()); session != nil {
-		userName = session.DisplayName
-	}
-	writeJSON(w, map[string]any{
+func (s *Server) info(r *http.Request) (any, error) {
+	return map[string]any{
 		"version":        s.Version,
 		"migrationError": s.MigrationError,
-		"userName":       userName,
+		"userName":       auth.UserName(r.Context()),
 		"authEnabled":    s.Auth != nil,
-	})
+	}, nil
 }
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	attempts, err := s.Repo.ListUnauthorizedAttempts()
-	logErr("list unauthorized attempts", err)
-	writeJSON(w, map[string]any{
-		"connected": s.WA.WAClient.IsConnected() && s.WA.WAClient.IsLoggedIn(),
-		"hasQR":     s.WA.GetQR() != "",
-		"attempts":  list(attempts),
-	})
-}
-
-func (s *Server) handleWhatsAppReset(w http.ResponseWriter, r *http.Request) {
-	logErr("reset whatsapp session", s.WA.ResetSession())
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleQR(w http.ResponseWriter, r *http.Request) {
-	qrCode := s.WA.GetQR()
-	if qrCode == "" {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	png, err := qrcode.Encode(qrCode, qrcode.Medium, 256)
+func (s *Server) status(*http.Request) (any, error) {
+	attempts, err := s.Repo.ListAttempts()
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+		return nil, err
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Write(png)
+	revision, err := s.Repo.MediaRevision()
+	if err != nil {
+		return nil, err
+	}
+	var qr []byte // PNG; vai em base64
+	if code := s.WA.QR(); code != "" {
+		if qr, err = qrcode.Encode(code, qrcode.Medium, 256); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{
+		"connected":     s.WA.Connected(),
+		"qr":            qr,
+		"attempts":      attempts,
+		"mediaRevision": revision,
+	}, nil
 }
 
-func (s *Server) handlePhones(w http.ResponseWriter, r *http.Request) {
-	phones, err := s.Repo.ListAllowedPhones()
-	logErr("list allowed phones", err)
-	writeJSON(w, list(phones))
+func (s *Server) resetWhatsApp(*http.Request) (any, error) {
+	return nil, s.WA.ResetSession()
 }
 
-func (s *Server) handleAddPhone(w http.ResponseWriter, r *http.Request) {
+func (s *Server) listPhones(*http.Request) (any, error) {
+	return s.Repo.ListPhones()
+}
+
+var nonDigits = regexp.MustCompile(`\D`)
+
+func (s *Server) allowPhone(r *http.Request) (any, error) {
 	var body struct{ Phone, Description string }
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		return nil, errBadRequest
 	}
 	// O WhatsApp identifica o remetente só por dígitos: "+55 (11) 9..." nunca casaria.
 	phone := nonDigits.ReplaceAllString(body.Phone, "")
 	if phone == "" {
-		http.Error(w, "phone number is required", http.StatusBadRequest)
+		return nil, errBadRequest
+	}
+	return nil, s.Bot.Allow(phone, body.Description)
+}
+
+func (s *Server) listMedia(*http.Request) (any, error) {
+	return s.Repo.ListMedia()
+}
+
+func (s *Server) mediaFile(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	path, err := s.Repo.MediaFile(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	logErr("add phone", s.Repo.AddAllowedPhone(phone, body.Description))
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleDeletePhone(w http.ResponseWriter, r *http.Request) {
-	if id, _ := strconv.Atoi(r.PathValue("id")); id != 0 {
-		files, err := s.Repo.DeleteAllowedPhone(id)
-		logErr("delete phone", err)
-		for _, f := range files {
-			os.Remove(f)
-		}
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
-	media, err := s.Repo.ListProcessedMedia(r.URL.Query().Get("phone"))
-	logErr("list processed media", err)
-	users, err := s.Repo.ListMediaUsers()
-	logErr("list media users", err)
-	writeJSON(w, map[string]any{"items": list(media), "users": list(users)})
-}
-
-func (s *Server) handleDeleteMedia(w http.ResponseWriter, r *http.Request) {
-	if id, _ := strconv.Atoi(r.PathValue("id")); id != 0 {
-		filePath, err := s.Repo.DeleteProcessedMedia(id)
-		logErr("delete media", err)
-		if err == nil && filePath != "" {
-			os.Remove(filePath)
-		}
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleAuthorizeUnauthorized(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Phone, Name string }
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.Phone == "" {
-		http.Error(w, "invalid body", http.StatusBadRequest)
-		return
-	}
-	logErr("authorize phone", s.Repo.AddAllowedPhone(body.Phone, body.Name))
-	logErr("delete unauthorized attempt", s.Repo.DeleteUnauthorizedAttempt(body.Phone))
-	s.WA.Notify(body.Phone, "Seu acesso no TekstoBot foi autorizado! 🎉\nPor favor, reenvie o seu áudio ou mensagem para que eu possa processar.")
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) handleDeleteUnauthorized(w http.ResponseWriter, r *http.Request) {
-	logErr("delete unauthorized attempt", s.Repo.DeleteUnauthorizedAttempt(r.PathValue("phone")))
-	w.WriteHeader(http.StatusNoContent)
+	http.ServeFile(w, r, path)
 }

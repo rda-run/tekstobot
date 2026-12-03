@@ -1,212 +1,139 @@
+// Package whatsapp conecta o bot ao WhatsApp e leva mensagens de um lado ao outro.
 package whatsapp
 
 import (
 	"context"
 	"fmt"
 	"log"
-	"sync"
+	"sync/atomic"
 
+	_ "github.com/lib/pq"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
-	"google.golang.org/protobuf/proto"
-
-	"tekstobot/internal/db"
 )
 
 type Client struct {
-	WAClient   *whatsmeow.Client
-	Repo       *db.Repository
-	MediaChan  chan *events.Message
-	QRCode     string
-	QRLock     sync.RWMutex
-	AdminPhone string
+	wa *whatsmeow.Client
+	qr atomic.Value // string; vazia quando não há pareamento em andamento
 }
 
-func NewClient(repo *db.Repository, dsn string, adminPhone string) (*Client, error) {
-	dbLog := waLog.Stdout("Database", "WARN", true)
-	container, err := sqlstore.New(context.Background(), "postgres", dsn, dbLog)
+func NewClient(dsn string) (*Client, error) {
+	ctx := context.Background()
+	container, err := sqlstore.New(ctx, "postgres", dsn, waLog.Stdout("Database", "WARN", true))
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to local wa_session postgres DB: %w", err)
+		return nil, fmt.Errorf("failed to open session store: %w", err)
 	}
-
-	deviceStore, err := container.GetFirstDevice(context.Background())
+	device, err := container.GetFirstDevice(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get device store: %w", err)
+		return nil, fmt.Errorf("failed to get device: %w", err)
 	}
-
-	clientLog := waLog.Stdout("Client", "WARN", true)
-	waClient := whatsmeow.NewClient(deviceStore, clientLog)
-
-	c := &Client{
-		WAClient:   waClient,
-		Repo:       repo,
-		MediaChan:  make(chan *events.Message, 100),
-		AdminPhone: adminPhone,
-	}
-
-	waClient.AddEventHandler(c.eventHandler)
-
+	c := &Client{wa: whatsmeow.NewClient(device, waLog.Stdout("Client", "WARN", true))}
+	c.qr.Store("")
 	return c, nil
 }
 
-func (c *Client) SendMessage(phone string, text string) error {
-	recipient := types.NewJID(phone, types.DefaultUserServer)
-
-	msg := &waE2E.Message{
-		Conversation: proto.String(text),
-	}
-
-	if _, err := c.WAClient.SendMessage(context.Background(), recipient, msg); err != nil {
-		return fmt.Errorf("failed to send message: %w", err)
-	}
-
-	return nil
-}
-
-// Notify envia uma mensagem em segundo plano, registrando falhas no log.
-func (c *Client) Notify(phone string, text string) {
-	go func() {
-		if err := c.SendMessage(phone, text); err != nil {
-			log.Printf("Failed to notify %s: %v", phone, err)
+// Start conecta e passa a entregar as mensagens diretas recebidas a handle.
+// Sem sessão salva, inicia o pareamento por QR code.
+func (c *Client) Start(handle func(*Message)) error {
+	c.wa.AddEventHandler(func(evt any) {
+		switch evt := evt.(type) {
+		case *events.Message:
+			if !evt.Info.IsFromMe && !evt.Info.IsGroup && evt.Info.Chat.Server != types.BroadcastServer {
+				handle(&Message{wa: c.wa, evt: evt})
+			}
+		case *events.LoggedOut:
+			log.Println("WhatsApp session was logged out. Restart the bot to pair again.")
 		}
-	}()
-}
+	})
 
-func (c *Client) Start() error {
-	if c.WAClient.Store.ID == nil {
-		// No ID stored, new login
-		qrChan, err := c.WAClient.GetQRChannel(context.Background())
+	if c.wa.Store.ID == nil {
+		codes, err := c.wa.GetQRChannel(context.Background())
 		if err != nil {
 			return fmt.Errorf("failed to get QR channel: %w", err)
 		}
-
-		err = c.WAClient.Connect()
-		if err != nil {
-			return fmt.Errorf("failed to connect: %w", err)
-		}
-
-		go func() {
-			for evt := range qrChan {
-				code := ""
-				if evt.Event == "code" {
-					log.Println("QR code generated (available via UI)")
-					code = evt.Code
-				} else {
-					// success, timeout ou erro: o último QR não vale mais.
-					log.Println("Login event:", evt.Event)
-				}
-				c.QRLock.Lock()
-				c.QRCode = code
-				c.QRLock.Unlock()
-			}
-		}()
-	} else {
-		// Already logged in
-		err := c.WAClient.Connect()
-		if err != nil {
-			return fmt.Errorf("failed to connect: %w", err)
-		}
-		log.Println("WhatsApp Client successfully connected")
+		go c.watchPairing(codes)
 	}
+	return c.wa.Connect()
+}
 
-	return nil
+func (c *Client) watchPairing(codes <-chan whatsmeow.QRChannelItem) {
+	for evt := range codes {
+		log.Println("Pairing event:", evt.Event)
+		// Code só vem preenchido no evento "code": nos demais, o último QR não vale mais.
+		c.qr.Store(evt.Code)
+	}
 }
 
 func (c *Client) Stop() {
-	if c.WAClient != nil {
-		c.WAClient.Disconnect()
-	}
+	c.wa.Disconnect()
 }
 
-func (c *Client) ResetSession() error {
-	log.Println("Resetting WhatsApp session...")
-	c.QRLock.Lock()
-	c.QRCode = ""
-	c.QRLock.Unlock()
+func (c *Client) Connected() bool {
+	return c.wa.IsConnected() && c.wa.IsLoggedIn()
+}
 
-	if c.WAClient.Store.ID == nil {
+// QR devolve o código de pareamento atual, ou vazio se não houver.
+func (c *Client) QR() string {
+	return c.qr.Load().(string)
+}
+
+// ResetSession esquece a sessão salva. Um novo pareamento exige reiniciar o bot.
+func (c *Client) ResetSession() error {
+	if c.wa.Store.ID == nil {
 		return nil
 	}
 	ctx := context.Background()
 	// Sem conexão o WhatsApp não fica sabendo, mas a sessão local precisa sair mesmo assim.
-	if err := c.WAClient.Logout(ctx); err != nil {
+	if err := c.wa.Logout(ctx); err != nil {
 		log.Printf("Failed to log out from WhatsApp, clearing the local session only: %v", err)
-		c.WAClient.Disconnect()
-		return c.WAClient.Store.Delete(ctx)
+		c.wa.Disconnect()
+		return c.wa.Store.Delete(ctx)
 	}
 	return nil
 }
 
-func (c *Client) GetQR() string {
-	c.QRLock.RLock()
-	defer c.QRLock.RUnlock()
-	return c.QRCode
+// Notify envia uma mensagem em segundo plano, registrando falhas no log.
+func (c *Client) Notify(phone, text string) {
+	go send(c.wa, types.NewJID(phone, types.DefaultUserServer), &waE2E.Message{Conversation: new(text)})
 }
 
-func (c *Client) eventHandler(evt interface{}) {
-	switch v := evt.(type) {
-	case *events.Message:
-		c.handleMessage(v)
-	case *events.LoggedOut:
-		log.Println("Received LoggedOut event. WhatsApp session was disconnected.")
-		if err := c.ResetSession(); err != nil {
-			log.Printf("Failed to reset WhatsApp session: %v", err)
-		}
-		// Application must be restarted to regenerate QR, or a reconnect flow triggered.
+func send(wa *whatsmeow.Client, to types.JID, msg *waE2E.Message) {
+	if _, err := wa.SendMessage(context.Background(), to, msg); err != nil {
+		log.Printf("Failed to send message to %s: %v", to.User, err)
 	}
 }
 
-func (c *Client) handleMessage(msg *events.Message) {
-	// Ignores messages from the bot itself, Groups, or Broadcast lists
-	if msg.Info.IsFromMe || msg.Info.IsGroup || msg.Info.Chat.Server == "broadcast" {
-		return
-	}
+// Message é uma mensagem direta recebida.
+type Message struct {
+	wa  *whatsmeow.Client
+	evt *events.Message
+}
 
-	senderPhone := msg.Info.Sender.User
-	pushName := msg.Info.PushName
-	fullJID := msg.Info.Sender.String()
+func (m *Message) Phone() string { return m.evt.Info.Sender.User }
+func (m *Message) Name() string  { return m.evt.Info.PushName }
 
-	allowed, err := c.Repo.IsPhoneAllowed(senderPhone)
-	if err != nil {
-		log.Printf("Error checking if phone is allowed for %s: %v", senderPhone, err)
-		return
-	}
+func (m *Message) HasAudio() bool {
+	return m.evt.Message.GetAudioMessage() != nil
+}
 
-	if !allowed {
-		log.Printf("Message from non-whitelisted phone ignored: %s (Name: %s, Full JID: %s)", senderPhone, pushName, fullJID)
-		needsNotification, err := c.Repo.SaveUnauthorizedAttempt(senderPhone, pushName)
-		if err != nil {
-			log.Printf("Error saving unauthorized attempt: %v", err)
-			return
-		}
+func (m *Message) DownloadAudio() ([]byte, error) {
+	return m.wa.Download(context.Background(), m.evt.Message.GetAudioMessage())
+}
 
-		if needsNotification {
-			// Notify User
-			c.Notify(senderPhone, "Olá! O seu acesso está pendente e será autorizado pela nossa equipe em breve.")
-
-			// Notify Admin
-			if c.AdminPhone != "" {
-				adminMsg := fmt.Sprintf("⚠️ Novo usuário aguardando autorização no TekstoBot: %s (%s). Acesse a dashboard para aprovar.", pushName, senderPhone)
-				c.Notify(c.AdminPhone, adminMsg)
-			}
-		}
-		return
-	}
-
-	log.Printf("Received message from allowed user %s", senderPhone)
-
-	// Dispatch to worker through channel
-	if msg.Message.GetAudioMessage() != nil {
-		select {
-		case c.MediaChan <- msg:
-		default:
-			log.Println("Media channel full, dropping message")
-		}
-	} else {
-		log.Println("Ignored text/image/other message type from", senderPhone)
-	}
+// Reply responde citando a mensagem.
+func (m *Message) Reply(text string) {
+	chat := m.evt.Info.Chat
+	send(m.wa, chat, &waE2E.Message{
+		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: new(text),
+			ContextInfo: &waE2E.ContextInfo{
+				StanzaID:    new(m.evt.Info.ID),
+				Participant: new(chat.String()),
+			},
+		},
+	})
 }

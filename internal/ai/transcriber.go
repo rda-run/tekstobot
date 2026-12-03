@@ -1,6 +1,31 @@
+// Package ai transcreve áudio, por servidores Whisper ou pelo Cloudflare Workers AI.
 package ai
 
-// Transcriber abstracts audio transcription backends.
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+)
+
 type Transcriber interface {
-	ProcessAudio(filePath string) (string, error)
+	Transcribe(audio []byte) (string, error)
+}
+
+// do envia a requisição e decodifica o JSON da resposta em out.
+func do(client *http.Client, req *http.Request, out any) error {
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("transcription failed: status %d: %s", resp.StatusCode, body)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("failed to decode transcription: %w", err)
+	}
+	return nil
 }

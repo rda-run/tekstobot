@@ -4,129 +4,69 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
-	"time"
 
 	"tekstobot/internal/ai"
 	"tekstobot/internal/auth"
+	"tekstobot/internal/bot"
 	"tekstobot/internal/config"
 	"tekstobot/internal/db"
-	"tekstobot/internal/service"
 	"tekstobot/internal/ui"
 	"tekstobot/internal/whatsapp"
 )
 
-var Version = "dev"
+var Version = "dev" // definida no build (Makefile)
 
 func main() {
-	cfg := config.Load()
-
-	dbConn, err := db.InitDB(cfg)
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Database initialization failed: %v", err)
-	}
-	defer dbConn.Close()
-
-	var migrationErrStr string
-	if err := db.RunMigrations(dbConn); err != nil {
-		log.Printf("CRITICAL: Database migrations failed: %v", err)
-		migrationErrStr = err.Error()
+		log.Fatalf("Invalid configuration: %v", err)
 	}
 
-	if err := os.MkdirAll("data/media", 0750); err != nil {
-		log.Fatalf("Failed to create media directory: %v", err)
+	conn, err := db.Open(cfg.DatabaseDSN)
+	if err != nil {
+		log.Fatalf("Failed to connect to the database: %v", err)
 	}
+	defer conn.Close()
+	migrationErr := db.Migrate(conn)
+	repo := db.NewRepository(conn)
 
-	repo := db.NewRepository(dbConn)
-
-	// AI Transcriber backend
 	var transcriber ai.Transcriber
-	switch strings.ToLower(strings.TrimSpace(cfg.TranscriberBackend)) {
-	case "", "local":
-		transcriber = ai.NewWhisperClient(cfg)
-	case "cloudflare":
-		if strings.TrimSpace(cfg.CloudflareAccountID) == "" {
-			log.Fatal("CLOUDFLARE_ACCOUNT_ID is required when TRANSCRIBER_BACKEND=cloudflare")
-		}
-		if strings.TrimSpace(cfg.CloudflareAPIToken) == "" {
-			log.Fatal("CLOUDFLARE_API_TOKEN is required when TRANSCRIBER_BACKEND=cloudflare")
-		}
-		transcriber = ai.NewCloudflareClient(
-			cfg.CloudflareAccountID,
-			cfg.CloudflareAPIToken,
-			cfg.CloudflareLanguage,
-		)
-	default:
-		log.Fatalf(
-			"invalid TRANSCRIBER_BACKEND value %q (supported: local, cloudflare)",
-			cfg.TranscriberBackend,
-		)
+	if cf := cfg.Cloudflare; cf != nil {
+		transcriber = ai.NewCloudflareClient(cf.AccountID, cf.APIToken, cf.Language)
+	} else {
+		transcriber = ai.NewWhisperClient(cfg.WhisperURLs, cfg.WhisperHealthInterval)
 	}
 
-	// OIDC Authentication (optional)
-	var authHandler *auth.Auth
-	if cfg.OIDCEnabled {
-		if cfg.OIDCIssuerURL == "" || cfg.OIDCClientID == "" || cfg.OIDCClientSecret == "" {
-			log.Fatal("OIDC_ENABLED=true requires OIDC_ISSUER_URL, OIDC_CLIENT_ID, and OIDC_CLIENT_SECRET")
-		}
-		authHandler, err = auth.New(cfg, dbConn)
-		if err != nil {
-			log.Fatalf("Failed to initialize OIDC: %v", err)
-		}
-		log.Printf("OIDC authentication enabled (issuer: %s)", cfg.OIDCIssuerURL)
-
-		// Periodic cleanup of expired sessions
-		go func() {
-			ticker := time.NewTicker(1 * time.Hour)
-			defer ticker.Stop()
-			for range ticker.C {
-				authHandler.CleanExpiredSessions()
-			}
-		}()
-	}
-
-	// WhatsApp
-	dsn := db.GetDSN(cfg)
-	waClient, err := whatsapp.NewClient(repo, dsn, cfg.AdminPhone)
+	wa, err := whatsapp.NewClient(cfg.DatabaseDSN)
 	if err != nil {
 		log.Fatalf("Failed to init WhatsApp client: %v", err)
 	}
+	b := bot.New(repo, wa, transcriber, cfg.AdminPhone)
 
-	worker := service.NewWorker(repo, transcriber, waClient.WAClient)
-
-	// UI Server
-	uiServer := ui.NewServer(repo, waClient, Version, migrationErrStr, authHandler)
-
-	// Start modules only if NO migration error
-	if migrationErrStr == "" {
-		// Mídias que ficaram "pending" num encerramento anterior nunca terminariam.
-		if n, err := repo.FailStalePending(); err != nil {
-			log.Printf("Failed to clean stale pending media: %v", err)
-		} else if n > 0 {
-			log.Printf("Marked %d interrupted transcription(s) as error", n)
+	server := &ui.Server{Repo: repo, WA: wa, Bot: b, Version: Version}
+	if cfg.OIDC != nil {
+		if server.Auth, err = auth.New(cfg.OIDC, conn); err != nil {
+			log.Fatalf("Failed to initialize OIDC: %v", err)
 		}
+	}
 
-		go worker.Start(waClient.MediaChan)
-
-		if err := waClient.Start(); err != nil {
-			log.Fatalf("Failed to start WhatsApp Client: %v", err)
-		}
-		defer waClient.Stop()
+	if migrationErr != nil {
+		log.Printf("MAINTENANCE MODE: the bot is disabled because database migrations failed: %v", migrationErr)
+		server.MigrationError = migrationErr.Error()
 	} else {
-		log.Println("MAINTENANCE MODE: WhatsApp and Worker modules are disabled due to database error.")
+		if err := b.Start(); err != nil {
+			log.Fatalf("Failed to start the bot: %v", err)
+		}
+		defer wa.Stop()
 	}
 
 	go func() {
-		if err := uiServer.Start(cfg.Port); err != nil {
-			log.Fatalf("UI server failed: %v", err)
-		}
+		log.Fatalf("UI server failed: %v", server.Start(cfg.Port))
 	}()
 
-	log.Println("TekstoBot successfully initialized. Waiting for events...")
-
-	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
-	<-c
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
 	log.Println("Shutting down...")
 }

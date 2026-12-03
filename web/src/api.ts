@@ -2,12 +2,16 @@
 
 export type Info = { version: string; migrationError: string; userName: string; authEnabled: boolean };
 export type Attempt = { id: number; phoneNumber: string; pushName: string; lastAttempt: string };
-export type Status = { connected: boolean; hasQR: boolean; attempts: Attempt[] };
+export type Status = {
+  connected: boolean;
+  qr: string | null; // PNG em base64 do código de pareamento
+  attempts: Attempt[];
+  mediaRevision: string; // muda quando o histórico de mídias muda
+};
 export type Phone = { id: number; phoneNumber: string; description: string };
 export type Media = {
   id: number;
   mediaType: string;
-  filePath: string;
   extractedText: string;
   senderPhone: string;
   senderName: string;
@@ -15,7 +19,6 @@ export type Media = {
   errorMessage: string;
   createdAt: string;
 };
-export type MediaUser = { phoneNumber: string; name: string };
 
 // Avisado quando a API responde 401, para a interface mostrar a tela de login.
 let onUnauthorized: () => void = () => {};
@@ -45,11 +48,10 @@ export const api = {
   status: () => req<Status>("GET", "/api/status"),
   resetWhatsApp: () => req<void>("POST", "/api/whatsapp/reset"),
   phones: () => req<Phone[]>("GET", "/api/phones"),
-  addPhone: (phone: string, description: string) => req<void>("POST", "/api/phones", { phone, description }),
+  allowPhone: (phone: string, description: string) => req<void>("POST", "/api/phones", { phone, description }),
   deletePhone: (id: number) => req<void>("DELETE", `/api/phones/${id}`),
-  media: (phone: string) =>
-    req<{ items: Media[]; users: MediaUser[] }>("GET", `/api/media?phone=${encodeURIComponent(phone)}`),
+  media: () => req<Media[]>("GET", "/api/media"),
+  mediaFile: (id: number) => `/api/media/${id}/file`,
   deleteMedia: (id: number) => req<void>("DELETE", `/api/media/${id}`),
-  authorize: (phone: string, name: string) => req<void>("POST", "/api/unauthorized/authorize", { phone, name }),
-  ignoreAttempt: (phone: string) => req<void>("DELETE", `/api/unauthorized/${encodeURIComponent(phone)}`),
+  ignoreAttempt: (id: number) => req<void>("DELETE", `/api/attempts/${id}`),
 };

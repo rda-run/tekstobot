@@ -8,11 +8,7 @@ const go = "http://localhost:8080";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { "/api": go, "/auth": go, "/data": go, "/qr.png": go },
+    proxy: { "/api": go, "/auth": go },
   },
-  build: {
-    outDir: "dist",
-    emptyOutDir: true,
-    chunkSizeWarningLimit: 2000,
-  },
+  build: { chunkSizeWarningLimit: 2000 },
 });
